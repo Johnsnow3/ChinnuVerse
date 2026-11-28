@@ -1,0 +1,131 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "../downloads/prepare/route";
+import * as serviceMod from "@/lib/providers/service";
+import type { MediaResolutionBundle, TitleDetails } from "@/types/media";
+
+const MOCK_DETAILS: TitleDetails = {
+  id: "moviebox:5390197429792821032",
+  provider: "moviebox",
+  providerId: "5390197429792821032",
+  subjectId: "5390197429792821032",
+  detailPath: "titanic-m7a9yt0abq6",
+  title: "Titanic",
+  year: 1997,
+  genres: ["Drama"],
+  mediaType: "movie",
+  hasResource: true,
+  cast: [],
+  seasons: [],
+  keywords: [],
+  isForbidden: false,
+};
+
+const MOCK_BUNDLE: MediaResolutionBundle = {
+  provider: "moviebox",
+  subjectId: "5390197429792821032",
+  detailPath: "titanic-m7a9yt0abq6",
+  season: 0,
+  episode: 0,
+  hasResource: true,
+  limited: false,
+  streams: [],
+  downloads: [
+    {
+      id: "480",
+      label: "480p",
+      quality: 480,
+      format: "MP4",
+      codec: "h264",
+      sizeBytes: 874_797_261,
+      url: "https://proxy.cinemind.name.ng/api/proxy-download?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4%3Fsign%3Dtok&name=Movie&quality=480p",
+      vipLocked: false,
+      isAvailable: true,
+    },
+  ],
+  captions: [],
+};
+
+describe("POST /api/downloads/prepare", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rejects malformed payloads with HTTP 400", async () => {
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({ subjectId: "" }),
+      })
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 404 when requested quality (e.g. vipLocked 1080p) is not unlocked/available", async () => {
+    vi.spyOn(serviceMod, "getMovieProviderService").mockReturnValue({
+      getDetails: vi.fn().mockResolvedValue(MOCK_DETAILS),
+      getMediaBundle: vi.fn().mockResolvedValue({ ...MOCK_BUNDLE, fallbackUsed: false }),
+    } as unknown as serviceMod.MovieProviderService);
+
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: "moviebox",
+          subjectId: "5390197429792821032",
+          detailPath: "titanic-m7a9yt0abq6",
+          season: 0,
+          episode: 0,
+          quality: 1080,
+        }),
+      })
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects forbidden titles with HTTP 403", async () => {
+    vi.spyOn(serviceMod, "getMovieProviderService").mockReturnValue({
+      getDetails: vi
+        .fn()
+        .mockResolvedValue({ ...MOCK_DETAILS, isForbidden: true }),
+      getMediaBundle: vi.fn().mockResolvedValue({ ...MOCK_BUNDLE, fallbackUsed: false }),
+    } as unknown as serviceMod.MovieProviderService);
+
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: "moviebox",
+          subjectId: "5390197429792821032",
+          detailPath: "titanic-m7a9yt0abq6",
+          quality: 480,
+        }),
+      })
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("authorizes unlocked variants and injects sanitized filename into relay URL", async () => {
+    vi.spyOn(serviceMod, "getMovieProviderService").mockReturnValue({
+      getDetails: vi.fn().mockResolvedValue(MOCK_DETAILS),
+      getMediaBundle: vi.fn().mockResolvedValue({ ...MOCK_BUNDLE, fallbackUsed: false }),
+    } as unknown as serviceMod.MovieProviderService);
+
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: "moviebox",
+          subjectId: "5390197429792821032",
+          detailPath: "titanic-m7a9yt0abq6",
+          quality: 480,
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.authorized).toBe(true);
+    expect(body.filename).toBe("Titanic_1997_480p.mp4");
+    expect(body.deliveryUrl).toContain("name=Titanic_1997_480p");
+  });
+});

@@ -1,0 +1,40 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/search-suggestions",
+  "query": "Inc",
+  "per_page": 5,
+  "source": "h5",
+  "data": {
+    "items": [
+      {
+        "type": 0,
+        "word": "Inception",
+        "subject": null
+      },
+      {
+        "type": 0,
+        "word": "Incognito",
+        "subject": null
+      },
+      {
+        "type": 0,
+        "word": "Incantation",
+        "subject": null
+      },
+      {
+        "type": 0,
+        "word": "Incredibles 2",
+        "subject": null
+      },
+      {
+        "type": 0,
+        "word": "incredibles 1",
+        "subject": null
+      }
+    ],
+    "keyword": "Inc",
+    "ops": "{\"rid\":\"REDACTED\",\"trace_id\":\"REDACTED\"}"
+  }
+}

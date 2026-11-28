@@ -1,0 +1,8 @@
+{
+  "status": "error",
+  "statusCode": 500,
+  "creator": "God's Zeal",
+  "endpoint": "/api/item-details",
+  "subjectId": "9999999999999999999",
+  "error": "HTTP error! status: 400"
+}

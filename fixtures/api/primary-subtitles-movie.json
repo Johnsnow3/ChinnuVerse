@@ -1,0 +1,178 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/subtitles",
+  "subjectId": "5390197429792821032",
+  "detailPath": "titanic-m7a9yt0abq6",
+  "requestedLanguage": "en",
+  "season": 0,
+  "episode": 0,
+  "data": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "downloads": [
+        {
+          "format": "MP4",
+          "id": "3790310583266853480",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fbt%2F306d0e9a2acc0f4d192f31c9095b80a4.mp4%3Fsign%3DREDACTED%26t%3D1795845112",
+          "resolution": 360,
+          "size": "434972896",
+          "duration": 11687,
+          "codecName": "hevc",
+          "vipLocked": false
+        },
+        {
+          "format": "MP4",
+          "id": "4645687748723180736",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2F8f5faef179e8906a2e50b3b6ffb2fb4c.mp4%3Fsign%3DREDACTED%26t%3D1795845112",
+          "resolution": 480,
+          "size": "874797261",
+          "duration": 11687,
+          "codecName": "h264",
+          "vipLocked": false
+        },
+        {
+          "format": "MP4",
+          "id": "8689459235262005880",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fed322112b874e19b0c6af6239c6fdf0b.mp4%3Fsign%3DREDACTED%26t%3D1795845112",
+          "resolution": 720,
+          "size": "2097433997",
+          "duration": 11687,
+          "codecName": "h264",
+          "vipLocked": false
+        },
+        {
+          "format": "MP4",
+          "id": "834314734957724416",
+          "url": "",
+          "resolution": 1080,
+          "size": "4134165328",
+          "duration": 11687,
+          "codecName": "h264",
+          "vipLocked": true
+        }
+      ],
+      "captions": [
+        {
+          "id": "6174305433189499136",
+          "lan": "ar",
+          "lanName": "اَلْعَرَبِيَّةُ",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fsubtitle%2F948c4db26a6d345360769b06fc40b356.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "169092",
+          "delay": 0
+        },
+        {
+          "id": "5060704399811559688",
+          "lan": "bn",
+          "lanName": "বাংলা",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2F8b7b8df83c85bc5c83041f7683fcf257.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "301930",
+          "delay": 0
+        },
+        {
+          "id": "1411642237431284344",
+          "lan": "en",
+          "lanName": "English",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fsubtitle%2F8c36ad2a402cd9a21748596d197f5f0f.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "189486",
+          "delay": 0
+        },
+        {
+          "id": "1553266939865226048",
+          "lan": "es",
+          "lanName": "Español",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2Fdb3a7d1ffeb5a637764aa497bfead973.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "185104",
+          "delay": 0
+        },
+        {
+          "id": "8698843652904419488",
+          "lan": "fil",
+          "lanName": "Filipino",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2Fa051cab7be3270b66ba8c81dc2b23762.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "194604",
+          "delay": 0
+        },
+        {
+          "id": "8214277814707782296",
+          "lan": "fr",
+          "lanName": "Français",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2F75ae65ef569b6cd9660e7cf6b39167b1.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "194671",
+          "delay": 0
+        },
+        {
+          "id": "263369921642611144",
+          "lan": "hi",
+          "lanName": "हिन्दी",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2F8e4b1488ed456b9a354cb784e65a8f36.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "300433",
+          "delay": 0
+        },
+        {
+          "id": "1130273850534626080",
+          "lan": "in_id",
+          "lanName": "Indonesian",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fsubtitle%2F5efa24446ba76b5b6fcaae3995c26527.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "143431",
+          "delay": 0
+        },
+        {
+          "id": "5058282535936052968",
+          "lan": "ms",
+          "lanName": "Malay",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2Fa8960f85a64875dc79c4e1c9df5c11ca.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "195444",
+          "delay": 0
+        },
+        {
+          "id": "2464300049795352128",
+          "lan": "pa",
+          "lanName": "ਪੰਜਾਬੀ",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2Fc64b0ae2c824791dee9aa54ee6028b0f.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "305852",
+          "delay": 0
+        },
+        {
+          "id": "9128666788744626840",
+          "lan": "pt",
+          "lanName": "Português",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fsubtitle%2Fa64dd7891d4e8a35003d1c1e21ce87d8.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "145936",
+          "delay": 0
+        },
+        {
+          "id": "6120448891034240320",
+          "lan": "ru",
+          "lanName": "Русский",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2Fcaaa6ade4896ea3dedcfc49faeac3e97.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "227561",
+          "delay": 0
+        },
+        {
+          "id": "1725586977921070040",
+          "lan": "ur",
+          "lanName": "اُردُو",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fmsubt%2F8a68518c580cca419afc888f562a2209.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "243647",
+          "delay": 0
+        },
+        {
+          "id": "842043474382833832",
+          "lan": "zh",
+          "lanName": "中文",
+          "url": "https://proxy.cinemind.name.ng/api/proxy?url=https%3A%2F%2Fcacdn.hakunaymatata.com%2Fsubtitle%2F7d6471b79c8ca64df92ac0ab42422056.srt%3FPolicy%3DREDACTED%26Signature%3DREDACTED%26Key-Pair-Id%3DREDACTED",
+          "size": "127218",
+          "delay": 0
+        }
+      ],
+      "limited": false,
+      "limitedCode": "",
+      "freeNum": 999,
+      "hasResource": true,
+      "vipLocked": true
+    }
+  }
+}

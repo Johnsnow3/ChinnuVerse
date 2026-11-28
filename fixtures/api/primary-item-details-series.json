@@ -1,0 +1,642 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/item-details",
+  "subjectId": "6207982430134357800",
+  "data": {
+    "subject": {
+      "subjectId": "6207982430134357800",
+      "subjectType": 2,
+      "title": "Breaking Bad",
+      "description": "A chemistry teacher diagnosed with inoperable lung cancer turns to manufacturing and selling methamphetamine with a former student to secure his family's future.",
+      "releaseDate": "2008-01-20",
+      "duration": 0,
+      "genre": "Crime,Drama,Thriller",
+      "cover": {
+        "url": "https://pbcdnw.aoneroom.com/image/2026/03/30/bbe3def74e939ed9bd94d2b4f213023b.jpg",
+        "width": 2000,
+        "height": 3000,
+        "size": 4309116,
+        "format": "jpg",
+        "thumbnail": "",
+        "blurHash": "eB8XgykU02aO%L?ZjYIpbcxZIcj?xCayf,9HWD?Zs+M}9FV].7t3R*",
+        "gif": null,
+        "avgHueLight": "#2f3d23",
+        "avgHueDark": "#313d26",
+        "id": "0"
+      },
+      "countryName": "United States",
+      "imdbRatingValue": "9.5",
+      "subtitles": "English,Español,Filipino,Français,Indonesian,Malay,Português,Türkçe,tiếng Việt,Русский,اَلْعَرَبِيَّةُ,اُردُو,فارسی,हिन्दी,বাংলা,ਪੰਜਾਬੀ,ภาษาไทย,中文",
+      "ops": "",
+      "hasResource": true,
+      "trailer": {
+        "videoAddress": {
+          "videoId": "2605494164041125032",
+          "definition": "",
+          "url": "https://macdn.aoneroom.com/media/vone/2024/03/19/16359bb1fd7c06c11305921b49f87f6c-sd.mp4",
+          "duration": 30,
+          "width": 848,
+          "height": 476,
+          "size": 1522869,
+          "fps": 0,
+          "bitrate": 0,
+          "type": 0
+        },
+        "cover": {
+          "url": "https://pbcdnw.aoneroom.com/media/vone/2024/03/19/16359bb1fd7c06c11305921b49f87f6c.jpg",
+          "width": 854,
+          "height": 480,
+          "size": 10465,
+          "format": "jpg",
+          "thumbnail": "",
+          "blurHash": "e02FlPoMM{oeWB%fj]RkayayMyfkofoej[WBWBofofj[offjayaybF",
+          "gif": null,
+          "avgHueLight": "#121511",
+          "avgHueDark": "#121511",
+          "id": "0"
+        }
+      },
+      "detailPath": "breaking-bad-ej6Bp0MCAo7",
+      "staffList": [],
+      "appointmentCnt": 0,
+      "appointmentDate": "",
+      "corner": "",
+      "imdbRatingCount": 2591959,
+      "stills": {
+        "url": "https://pbcdnw.aoneroom.com/image/2022/09/07/7bd4201b20d51e63a81fd67069e0d3d6.jpg",
+        "width": 500,
+        "height": 375,
+        "size": 24441,
+        "format": "jpg",
+        "thumbnail": "",
+        "blurHash": "eNA,:.8_xuM|so~qDjt7RkspyDRjjFkAoMXAk9aKs.j]o#oeaKoej[",
+        "gif": null,
+        "avgHueLight": "#45474b",
+        "avgHueDark": "#48494b",
+        "id": "0"
+      },
+      "postTitle": "Absolutely Amazing!"
+    },
+    "stars": [
+      {
+        "staffId": "5115492082823612120",
+        "staffType": 2,
+        "name": "Michelle MacLaren",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/25/cea25d548f6c8774899a8eacd8e65366.jpg",
+        "detailPath": "michelle-maclaren-mNN0cNu0T56"
+      },
+      {
+        "staffId": "1002731787518362976",
+        "staffType": 2,
+        "name": "Adam Bernstein",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/20/23672a2d5f2561191a34427bd6545ec0.jpg",
+        "detailPath": "adam-bernstein-ACQNQqnw4c1"
+      },
+      {
+        "staffId": "1359542479171767728",
+        "staffType": 2,
+        "name": "Vince Gilligan",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/04/28/91038ec9e62f75331ee9e2d47fb23c30.jpg",
+        "detailPath": "vince-gilligan-ejE5FKzIqC1"
+      },
+      {
+        "staffId": "8713866837009787264",
+        "staffType": 2,
+        "name": "Colin Bucksey",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/aab2e9db126ab6ff1d09529832f074c3.jpg",
+        "detailPath": "colin-bucksey-0eD69fmBHna"
+      },
+      {
+        "staffId": "4966871947037534592",
+        "staffType": 2,
+        "name": "Michael Slovis",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/283eae6da38b868adfd338a8d5c1a2ec.jpg",
+        "detailPath": "michael-slovis-kYp8uXdkUU5"
+      },
+      {
+        "staffId": "6008386847394647736",
+        "staffType": 2,
+        "name": "Bryan Cranston",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/32c08deea1ff6ac3ec9ea76692dbbf2c.jpg",
+        "detailPath": "bryan-cranston-sGGfgQttQ97"
+      },
+      {
+        "staffId": "7272714956251228544",
+        "staffType": 2,
+        "name": "Terry McDonough",
+        "character": "Director",
+        "avatarUrl": "",
+        "detailPath": "terry-mcdonough-mFHE7dV6fF8"
+      },
+      {
+        "staffId": "218134858466479192",
+        "staffType": 2,
+        "name": "Johan Renck",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/25/b93d589b9dc5002ca27635e0d64224ba.jpg",
+        "detailPath": "johan-renck-wMQ3AvI37g"
+      },
+      {
+        "staffId": "4895308798761518712",
+        "staffType": 2,
+        "name": "Rian Johnson",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/03/29/4d20ef33a29ccbfc642d878760972d18.jpg",
+        "detailPath": "rian-johnson-8AKUmB6zCP5"
+      },
+      {
+        "staffId": "1508107433216993664",
+        "staffType": 2,
+        "name": "Scott Winant",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/a932b783100c5f0a13f67b3cace35f0a.jpg",
+        "detailPath": "scott-winant-MqZQ15b9pN1"
+      },
+      {
+        "staffId": "4900057954554105064",
+        "staffType": 2,
+        "name": "Peter Gould",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/23/1a07d29cc81bdfee32ca39294b99b949.jpg",
+        "detailPath": "peter-gould-mz6Qw9GjYP5"
+      },
+      {
+        "staffId": "3813950442430687616",
+        "staffType": 2,
+        "name": "Tricia Brock",
+        "character": "Director",
+        "avatarUrl": "",
+        "detailPath": "tricia-brock-O7hnFkSVJx4"
+      },
+      {
+        "staffId": "8425636460858075520",
+        "staffType": 2,
+        "name": "Bronwen Hughes",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/198c61b461d7b5d3baccbb9dd565992f.jpg",
+        "detailPath": "bronwen-hughes-SvQpWPgvp2a"
+      },
+      {
+        "staffId": "931646680913570176",
+        "staffType": 2,
+        "name": "Tim Hunter",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/c569039b604648f9eeb3545a2cc34011.jpg",
+        "detailPath": "tim-hunter-w0qtCg0XO61"
+      },
+      {
+        "staffId": "7849175708554652032",
+        "staffType": 2,
+        "name": "Jim McKay",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/e2e164c5236f72849784dca6748da218.jpg",
+        "detailPath": "jim-mckay-C5h2x16jPl9"
+      },
+      {
+        "staffId": "4390411194734111104",
+        "staffType": 2,
+        "name": "Phil Abraham",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/9de6471b7411f1dea51442b073088c68.jpg",
+        "detailPath": "phil-abraham-4yQK4938ke5"
+      },
+      {
+        "staffId": "6888412663731605944",
+        "staffType": 2,
+        "name": "John Dahl",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/22/7684081c7a06bad1efff784a26af0a42.jpg",
+        "detailPath": "john-dahl-E4y0dQb0Rc8"
+      },
+      {
+        "staffId": "211070740534290816",
+        "staffType": 2,
+        "name": "Félix Enríquez Alcalá",
+        "character": "Director",
+        "avatarUrl": "",
+        "detailPath": "felix-enriquez-alcala-cesKBKMHAf"
+      },
+      {
+        "staffId": "2862728060791574320",
+        "staffType": 2,
+        "name": "Charles Haid",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/2cca9e2b7d8e7a7303cb60b93d768ad6.jpg",
+        "detailPath": "charles-haid-mBBukS8ktp3"
+      },
+      {
+        "staffId": "6292836932918336136",
+        "staffType": 2,
+        "name": "Peter Medak",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/06/04/74e2ee97bca31cc636c9d7229ab802be.jpg",
+        "detailPath": "peter-medak-6pBw077gRu7"
+      },
+      {
+        "staffId": "7128599768175372672",
+        "staffType": 2,
+        "name": "John Shiban",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/4d72189b0f379c84e23375e0f5e80eac.jpg",
+        "detailPath": "john-shiban-ijjjwvS3Bu8"
+      },
+      {
+        "staffId": "871643364637168096",
+        "staffType": 2,
+        "name": "David Slade",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/02/27/2bb0d59bc98841ddd0a9e392776dc97e.jpg",
+        "detailPath": "david-slade-KVX9Eeq8o21"
+      },
+      {
+        "staffId": "5975678263568525696",
+        "staffType": 2,
+        "name": "George Mastras",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/f893e227c49c5d5302041bc50191c5f2.jpg",
+        "detailPath": "george-mastras-MsayHSwFq77"
+      },
+      {
+        "staffId": "5065671618609955336",
+        "staffType": 2,
+        "name": "Thomas Schnauz",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/25/f3798e9e8d4a7671a5b1de4db22729f0.jpg",
+        "detailPath": "thomas-schnauz-g4sk7ArPc26"
+      },
+      {
+        "staffId": "4792520501120356144",
+        "staffType": 2,
+        "name": "Sam Catlin",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/487be5e4a1776f5e0c567087f9e7b3c3.jpg",
+        "detailPath": "sam-catlin-ga3LOYgN1I5"
+      },
+      {
+        "staffId": "6008386847394647736",
+        "staffType": 1,
+        "name": "Bryan Cranston",
+        "character": "Walter White",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/32c08deea1ff6ac3ec9ea76692dbbf2c.jpg",
+        "detailPath": "bryan-cranston-sGGfgQttQ97"
+      },
+      {
+        "staffId": "4974916286029909808",
+        "staffType": 1,
+        "name": "Aaron Paul",
+        "character": "Jesse Pinkman",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/41a7fe1f69992576384e043c330ade3e.jpg",
+        "detailPath": "aaron-paul-oy30D3vavV5"
+      },
+      {
+        "staffId": "8216522855316606760",
+        "staffType": 1,
+        "name": "Anna Gunn",
+        "character": "Skyler White",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/82df634563062ea284fd8e2ea0222ca2.jpg",
+        "detailPath": "anna-gunn-ulHlNxeLXM9"
+      },
+      {
+        "staffId": "3282864647904841400",
+        "staffType": 1,
+        "name": "Dean Norris",
+        "character": "Hank Schrader",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/f8b44f1c1c539ed68cd6f98497a73fb3.jpg",
+        "detailPath": "dean-norris-MKHt26pyvU3"
+      },
+      {
+        "staffId": "7209009049063791704",
+        "staffType": 1,
+        "name": "Betsy Brandt",
+        "character": "Marie Schrader",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/15/f3ac66e31cc196c97d877366451a1cd6.jpg",
+        "detailPath": "betsy-brandt-siuxpZWkxA8"
+      },
+      {
+        "staffId": "9219866282684718168",
+        "staffType": 1,
+        "name": "RJ Mitte",
+        "character": "Walter White, Jr.",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/15/72c7f816a4eab79c892ba9317402d96f.jpg",
+        "detailPath": "rj-mitte-giToVei55Za"
+      },
+      {
+        "staffId": "3077810127372177080",
+        "staffType": 1,
+        "name": "Bob Odenkirk",
+        "character": "Saul Goodman",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/48fdeac701557f32c3f7de4327538a7e.jpg",
+        "detailPath": "bob-odenkirk-i1gNTgZomF3"
+      },
+      {
+        "staffId": "5184641016560753752",
+        "staffType": 1,
+        "name": "Steven Michael Quezada",
+        "character": "Steven Gomez",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/15/7d86eae1b36ce44e70a0442b64e46b29.jpg",
+        "detailPath": "steven-michael-quezada-skTJ3y4IZa6"
+      },
+      {
+        "staffId": "7360874110489349816",
+        "staffType": 1,
+        "name": "Jonathan Banks",
+        "character": "Mike Ehrmantraut",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/e009965e1fd379a92656205c16f4a01e.jpg",
+        "detailPath": "jonathan-banks-sGQYIyESKL8"
+      },
+      {
+        "staffId": "6623075419973635872",
+        "staffType": 1,
+        "name": "Giancarlo Esposito",
+        "character": "Gus Fring",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/579b836ba8a1cf263689bdb96c7038fd.jpg",
+        "detailPath": "giancarlo-esposito-G3p1URQKfT7"
+      },
+      {
+        "staffId": "258662313754513200",
+        "staffType": 1,
+        "name": "Charles Baker",
+        "character": "Skinny Pete",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/dbf2bc7864281c6e9d1535bd3b68ba97.jpg",
+        "detailPath": "charles-baker-oGzCn5VF6j"
+      },
+      {
+        "staffId": "3006403444216319672",
+        "staffType": 1,
+        "name": "Jesse Plemons",
+        "character": "Todd",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/7b01d37a45eb8aaab6ceba8767d04c1f.jpg",
+        "detailPath": "jesse-plemons-21qWszim5A3"
+      },
+      {
+        "staffId": "1866764040074579640",
+        "staffType": 1,
+        "name": "Christopher Cousins",
+        "character": "Ted Beneke",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/c2f0700cfd758969b0a94525be3cc499.jpg",
+        "detailPath": "christopher-cousins-8QmmVLxNTd2"
+      },
+      {
+        "staffId": "6808268362461105968",
+        "staffType": 1,
+        "name": "Laura Fraser",
+        "character": "Lydia Rodarte-Quayle",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/675d8919baf632c5f39f7759b0f8b4d6.jpg",
+        "detailPath": "laura-fraser-yT5XqtmWV68"
+      },
+      {
+        "staffId": "8216522855317655336",
+        "staffType": 1,
+        "name": "Matt Jones",
+        "character": "Badger",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/bbb90e965a737d03081a1d332b6c5d17.jpg",
+        "detailPath": "matt-jones-086qNxeLXM9"
+      },
+      {
+        "staffId": "1244845079031336632",
+        "staffType": 1,
+        "name": "Michael Shamus Wiles",
+        "character": "ASAC George Merkert",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/a003ba2fb459b3a315100c2b98629ecd.jpg",
+        "detailPath": "michael-shamus-wiles-wwk3AH1pXt1"
+      },
+      {
+        "staffId": "8938391305974062168",
+        "staffType": 1,
+        "name": "Lavell Crawford",
+        "character": "Huell",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/15/d6ae5d08c073214c39b356b0052244a7.jpg",
+        "detailPath": "lavell-crawford-ezcGDqtVhEa"
+      },
+      {
+        "staffId": "1128982941743861544",
+        "staffType": 1,
+        "name": "Krysten Ritter",
+        "character": "Jane Margolis",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/9ab8e676827fe1077b619f1cdeff3a69.jpg",
+        "detailPath": "krysten-ritter-etlaLNJKol1"
+      },
+      {
+        "staffId": "1359542479171767728",
+        "staffType": 3,
+        "name": "Vince Gilligan",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/04/28/91038ec9e62f75331ee9e2d47fb23c30.jpg",
+        "detailPath": "vince-gilligan-ejE5FKzIqC1"
+      },
+      {
+        "staffId": "4900057954554105064",
+        "staffType": 3,
+        "name": "Peter Gould",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/23/1a07d29cc81bdfee32ca39294b99b949.jpg",
+        "detailPath": "peter-gould-mz6Qw9GjYP5"
+      },
+      {
+        "staffId": "5975678263568525696",
+        "staffType": 3,
+        "name": "George Mastras",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/f893e227c49c5d5302041bc50191c5f2.jpg",
+        "detailPath": "george-mastras-MsayHSwFq77"
+      },
+      {
+        "staffId": "7848796960621742928",
+        "staffType": 3,
+        "name": "Moira Walley-Beckett",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/19/2e07952a7dfc34b2fb260951e24dd877.jpg",
+        "detailPath": "moira-walley-beckett-qNYTcXxzNl9"
+      },
+      {
+        "staffId": "5509018014643012248",
+        "staffType": 3,
+        "name": "Gennifer Hutchison",
+        "character": "Writer",
+        "avatarUrl": "",
+        "detailPath": "gennifer-hutchison-qDZxkvnmXy6"
+      },
+      {
+        "staffId": "1940452997444561280",
+        "staffType": 3,
+        "name": "J. Roberts",
+        "character": "Writer",
+        "avatarUrl": "",
+        "detailPath": "j-roberts-YuaTPbjilj2"
+      },
+      {
+        "staffId": "4792520501120356144",
+        "staffType": 3,
+        "name": "Sam Catlin",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/487be5e4a1776f5e0c567087f9e7b3c3.jpg",
+        "detailPath": "sam-catlin-ga3LOYgN1I5"
+      },
+      {
+        "staffId": "5065671618609955336",
+        "staffType": 3,
+        "name": "Thomas Schnauz",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/25/f3798e9e8d4a7671a5b1de4db22729f0.jpg",
+        "detailPath": "thomas-schnauz-g4sk7ArPc26"
+      },
+      {
+        "staffId": "7128599768175372672",
+        "staffType": 3,
+        "name": "John Shiban",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/4d72189b0f379c84e23375e0f5e80eac.jpg",
+        "detailPath": "john-shiban-ijjjwvS3Bu8"
+      },
+      {
+        "staffId": "4246296006658255232",
+        "staffType": 3,
+        "name": "Patty Lin",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2026/06/29/6513bbb0d7a108ac3b0edeac3af2133d.jpg",
+        "detailPath": "patty-lin-0csptr05G35"
+      }
+    ],
+    "resource": {
+      "seasons": [
+        {
+          "se": 1,
+          "maxEp": 7,
+          "allEp": "1,2,4,5,6,7",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 2
+            },
+            {
+              "resolution": 480,
+              "epNum": 2
+            },
+            {
+              "resolution": 720,
+              "epNum": 3
+            },
+            {
+              "resolution": 1080,
+              "epNum": 6
+            }
+          ]
+        },
+        {
+          "se": 2,
+          "maxEp": 13,
+          "allEp": "",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 13
+            },
+            {
+              "resolution": 480,
+              "epNum": 13
+            },
+            {
+              "resolution": 720,
+              "epNum": 12
+            },
+            {
+              "resolution": 1080,
+              "epNum": 13
+            }
+          ]
+        },
+        {
+          "se": 3,
+          "maxEp": 13,
+          "allEp": "",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 12
+            },
+            {
+              "resolution": 480,
+              "epNum": 13
+            },
+            {
+              "resolution": 720,
+              "epNum": 13
+            },
+            {
+              "resolution": 1080,
+              "epNum": 13
+            }
+          ]
+        },
+        {
+          "se": 4,
+          "maxEp": 13,
+          "allEp": "",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 13
+            },
+            {
+              "resolution": 480,
+              "epNum": 13
+            },
+            {
+              "resolution": 720,
+              "epNum": 8
+            },
+            {
+              "resolution": 1080,
+              "epNum": 13
+            }
+          ]
+        },
+        {
+          "se": 5,
+          "maxEp": 16,
+          "allEp": "",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 16
+            },
+            {
+              "resolution": 480,
+              "epNum": 16
+            },
+            {
+              "resolution": 720,
+              "epNum": 16
+            },
+            {
+              "resolution": 1080,
+              "epNum": 16
+            }
+          ]
+        }
+      ],
+      "source": "ailok.pe",
+      "uploadBy": "Freda Lumanga"
+    },
+    "metadata": {
+      "title": "Breaking Bad",
+      "description": "A chemistry teacher diagnosed with inoperable lung cancer turns to manufacturing and selling methamphetamine with a former student to secure his family's future.",
+      "keyWords": "",
+      "image": "https://pbcdnw.aoneroom.com/image/2026/03/30/bbe3def74e939ed9bd94d2b4f213023b.jpg",
+      "url": "h5.aoneroom.com/wefeed-h5-bff/web/subject/detail?subjectId=6207982430134357800",
+      "referer": "https://h5.aoneroom.com"
+    },
+    "url": "h5.aoneroom.com/wefeed-h5-bff/web/subject/detail?subjectId=6207982430134357800",
+    "referer": "https://h5.aoneroom.com",
+    "isForbid": false,
+    "watchTimeLimit": 15
+  }
+}

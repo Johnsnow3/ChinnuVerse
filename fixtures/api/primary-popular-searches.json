@@ -1,0 +1,31 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/popular-searches",
+  "data": {
+    "everyoneSearch": [
+      {
+        "title": "The Remarried Empress"
+      },
+      {
+        "title": "100 Days of Deception"
+      },
+      {
+        "title": "Steps"
+      },
+      {
+        "title": "The Body"
+      },
+      {
+        "title": "The Blacklist"
+      },
+      {
+        "title": "Tulsa King"
+      },
+      {
+        "title": "MobLand"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/media",
+  "subjectId": "6207982430134357800",
+  "detailPath": "breaking-bad-ej6Bp0MCAo7",
+  "season": 1,
+  "episode": 3,
+  "data": {
+    "downloads": {
+      "code": 0,
+      "message": "ok",
+      "data": {
+        "downloads": [],
+        "captions": [],
+        "limited": false,
+        "limitedCode": "",
+        "freeNum": 999,
+        "hasResource": false,
+        "vipLocked": false
+      }
+    },
+    "subtitles": {
+      "code": 0,
+      "message": "ok",
+      "data": {
+        "downloads": [],
+        "captions": [],
+        "limited": false,
+        "limitedCode": "",
+        "freeNum": 999,
+        "hasResource": false,
+        "vipLocked": false
+      }
+    },
+    "stream": {
+      "code": 0,
+      "message": "ok",
+      "data": {
+        "streams": [],
+        "freeNum": 6,
+        "limited": false,
+        "limitedCode": "",
+        "dash": [],
+        "hls": [],
+        "hasResource": false
+      }
+    }
+  }
+}

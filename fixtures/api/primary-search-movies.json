@@ -1,0 +1,113 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/search",
+  "query": "Inception",
+  "subjectType": "MOVIES",
+  "page": 1,
+  "perPage": 3,
+  "source": "h5",
+  "data": {
+    "pager": {
+      "hasMore": true,
+      "nextPage": "2",
+      "page": "1",
+      "perPage": 3,
+      "totalCount": 22
+    },
+    "items": [
+      {
+        "subjectId": "6391474290696802080",
+        "subjectType": 1,
+        "title": "Inception",
+        "description": "",
+        "releaseDate": "2010-07-16",
+        "duration": 8880,
+        "genre": "Action,Adventure,Sci-Fi",
+        "cover": {
+          "url": "https://pbcdnw.aoneroom.com/image/2026/01/27/ca253305a555591c771c8122e2cfd051.jpg",
+          "width": 700,
+          "height": 1037,
+          "size": 149091,
+          "format": "jpg",
+          "thumbnail": "",
+          "blurHash": "eE7er0bxDhaJV@yEf,ofj@V@DNoJ%ho#WVMyofkDWXtRobfkV[V@t8",
+          "gif": null,
+          "avgHueLight": "#2e4856",
+          "avgHueDark": "#324a56",
+          "id": "0"
+        },
+        "countryName": "United States",
+        "imdbRatingValue": "8.8",
+        "subtitles": "English,Español,Filipino,Français,Indonesian,Kiswahili,Malay,Português,Русский,اَلْعَرَبِيَّةُ,اُردُو,هَرْشٜن هَوْس,हिन्दी,বাংলা,ਪੰਜਾਬੀ,中文",
+        "ops": "{\"rid\":\"REDACTED\",\"trace_id\":\"REDACTED\"}",
+        "hasResource": true,
+        "trailer": {
+          "videoAddress": {
+            "videoId": "6936711559008207376",
+            "definition": "",
+            "url": "https://macdn.aoneroom.com/media/vone/2025/06/14/311ec6fd9f018d78ee89a590f15541b1-sd.mp4",
+            "duration": 104,
+            "width": 848,
+            "height": 476,
+            "size": 4941038,
+            "fps": 0,
+            "bitrate": 0,
+            "type": 0
+          },
+          "cover": {
+            "url": "https://pbcdnw.aoneroom.com/media/vone/2025/06/14/311ec6fd9f018d78ee89a590f15541b1.jpg",
+            "width": 854,
+            "height": 480,
+            "size": 3256,
+            "format": "jpg",
+            "thumbnail": "",
+            "blurHash": "e025[UoffQoffQt7j[fQfQfQWBfQfQayfQt7fQfQj[fQfQj[fQfQfQ",
+            "gif": null,
+            "avgHueLight": "#121111",
+            "avgHueDark": "#121212",
+            "id": "0"
+          }
+        },
+        "detailPath": "inception-e1BOR6f19C7",
+        "staffList": [],
+        "appointmentCnt": 0,
+        "appointmentDate": "",
+        "corner": "",
+        "imdbRatingCount": 2779532,
+        "stills": {
+          "url": "https://pbcdnw.aoneroom.com/image/2023/03/22/6cf9e51e092242876d96863e1fb839f8.jpg",
+          "width": 1905,
+          "height": 1071,
+          "size": 165875,
+          "format": "jpg",
+          "thumbnail": "",
+          "blurHash": "eBC~VQ?HE3o#tk~Vxuof?G?G?G%LW=NHWBIVRkt7IoV@D*M|t6RjRj",
+          "gif": null,
+          "avgHueLight": "#654a38",
+          "avgHueDark": "#654d3c",
+          "id": "0"
+        },
+        "postTitle": "Inception's Ending Explained in 4 Minutes",
+        "season": 0,
+        "dubs": [],
+        "accessStrategy": null,
+        "webHighRisk": false,
+        "isPornographic": false
+      }
+    ],
+    "counts": [
+      {
+        "subjectType": 0,
+        "name": "All",
+        "num": 0
+      },
+      {
+        "subjectType": 1,
+        "name": "Movies",
+        "num": 0
+      }
+    ]
+  }
+}

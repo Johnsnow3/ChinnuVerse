@@ -1,0 +1,155 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getMovieProviderService } from "@/lib/providers/service";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { validateAllowedMediaUrl } from "@/lib/security/url-guard";
+import { buildSanitizedDownloadFilename } from "@/lib/downloads/history-store";
+import { getPublicSiteConfig } from "@/lib/site/config";
+
+export const dynamic = "force-dynamic";
+
+const prepareSchema = z.object({
+  provider: z.enum(["moviebox", "jsmoviebox"]).default("moviebox"),
+  subjectId: z.string().trim().min(1).max(64),
+  detailPath: z.string().trim().min(1).max(160),
+  season: z.coerce.number().int().min(0).max(100).default(0),
+  episode: z.coerce.number().int().min(0).max(500).default(0),
+  quality: z.coerce.number().int().min(144).max(4320),
+});
+
+function attachSanitizedNameIfRelay(
+  rawUrl: string,
+  filenameWithoutExt: string,
+  qualityLabel: string
+): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.pathname.includes("/api/proxy-download")) {
+      parsed.searchParams.set("name", filenameWithoutExt);
+      parsed.searchParams.set("quality", qualityLabel);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`download-prepare:${ip}`, 30, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many download requests. Please wait a moment." },
+      { status: 429 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  const parsed = prepareSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid download preparation parameters." },
+      { status: 400 }
+    );
+  }
+
+  const { provider, subjectId, detailPath, season, episode, quality } =
+    parsed.data;
+
+  const siteCfg = await getPublicSiteConfig();
+  if (!siteCfg.featureFlags.downloads_enabled) {
+    return NextResponse.json(
+      { error: "Downloads are currently disabled by site policy." },
+      { status: 403 }
+    );
+  }
+
+  const service = getMovieProviderService();
+
+  try {
+    const [details, bundle] = await Promise.all([
+      service.getDetails(subjectId, provider),
+      service.getMediaBundle({
+        subjectId,
+        detailPath,
+        season,
+        episode,
+        preferredProvider: provider,
+      }),
+    ]);
+
+    if (details.isForbidden || !details.hasResource || !bundle.hasResource) {
+      return NextResponse.json(
+        { error: "Downloads are not authorized or available for this title." },
+        { status: 403 }
+      );
+    }
+
+    const match = bundle.downloads.find(
+      (d) => !d.vipLocked && d.isAvailable && d.quality === quality
+    );
+
+    if (!match) {
+      return NextResponse.json(
+        {
+          error:
+            "Requested download quality is locked or unavailable from the provider.",
+        },
+        { status: 404 }
+      );
+    }
+
+    const urlCheck = validateAllowedMediaUrl(match.url);
+    if (!urlCheck.valid) {
+      return NextResponse.json(
+        { error: "Download URL rejected by security allowlist." },
+        { status: 403 }
+      );
+    }
+
+    const filename = buildSanitizedDownloadFilename({
+      title: details.title,
+      year: details.year,
+      mediaType: details.mediaType,
+      season: season || undefined,
+      episode: episode || undefined,
+      qualityLabel: match.label,
+      format: match.format,
+    });
+
+    const baseName = filename.replace(/\.[^.]+$/, "");
+    const deliveryUrl = attachSanitizedNameIfRelay(
+      match.url,
+      baseName,
+      match.label
+    );
+
+    return NextResponse.json(
+      {
+        authorized: true,
+        provider: bundle.provider,
+        filename,
+        qualityLabel: match.label,
+        format: match.format,
+        sizeBytes: match.sizeBytes,
+        deliveryUrl,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, no-store, max-age=0",
+        },
+      }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to authorize or prepare download right now." },
+      { status: 502 }
+    );
+  }
+}

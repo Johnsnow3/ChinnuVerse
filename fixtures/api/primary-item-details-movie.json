@@ -1,0 +1,286 @@
+{
+  "status": "success",
+  "statusCode": 200,
+  "creator": "God's Zeal",
+  "endpoint": "/api/item-details",
+  "subjectId": "5390197429792821032",
+  "data": {
+    "subject": {
+      "subjectId": "5390197429792821032",
+      "subjectType": 1,
+      "title": "Titanic",
+      "description": "A seventeen-year-old aristocrat falls in love with a kind but poor artist aboard the luxurious, ill-fated R.M.S. Titanic.",
+      "releaseDate": "1997-12-19",
+      "duration": 11640,
+      "genre": "Drama,Romance",
+      "cover": {
+        "url": "https://pbcdnw.aoneroom.com/image/2026/01/27/230959923bb04800208b0817abb8247c.jpg",
+        "width": 2015,
+        "height": 3000,
+        "size": 658291,
+        "format": "jpg",
+        "thumbnail": "",
+        "blurHash": "eWGbP8WA%g%Mbc^jt7oet7Rk4mt7IURjWVIVWBoga|t7kXWVt7t7ae",
+        "gif": null,
+        "avgHueLight": "#7b6d66",
+        "avgHueDark": "#665d58",
+        "id": "0"
+      },
+      "countryName": "United States",
+      "imdbRatingValue": "8.0",
+      "subtitles": "English,Español,Filipino,Français,Indonesian,Kiswahili,Malay,Português,Türkçe,tiếng Việt,Русский,اَلْعَرَبِيَّةُ,اُردُو,فارسی,هَرْشٜن هَوْس,हिन्दी,বাংলা,ਪੰਜਾਬੀ,ภาษาไทย,中文",
+      "ops": "",
+      "hasResource": true,
+      "trailer": {
+        "videoAddress": {
+          "videoId": "5736725038804469272",
+          "definition": "",
+          "url": "https://macdn.aoneroom.com/media/vone/2024/04/15/47285b4091257ef599a2dc2fb894aad0-sd.mp4",
+          "duration": 96,
+          "width": 848,
+          "height": 476,
+          "size": 4047239,
+          "fps": 0,
+          "bitrate": 0,
+          "type": 0
+        },
+        "cover": {
+          "url": "https://pbcdnw.aoneroom.com/image/2024/04/15/3a948cfa90be1e5b9b484a59ff85d82e.webp",
+          "width": 854,
+          "height": 480,
+          "size": 14470,
+          "format": "webp",
+          "thumbnail": "",
+          "blurHash": "eKB3sRR+0L-o^*xuM|M{xttQ4:ae-oNGIVR*tQt7RjRjM{ofoJkCf+",
+          "gif": null,
+          "avgHueLight": "#444037",
+          "avgHueDark": "#444037",
+          "id": "0"
+        }
+      },
+      "detailPath": "titanic-m7a9yt0abq6",
+      "staffList": [],
+      "appointmentCnt": 0,
+      "appointmentDate": "",
+      "corner": "",
+      "imdbRatingCount": 1377178,
+      "stills": {
+        "url": "https://pbcdnw.aoneroom.com/image/2023/03/22/d8085f7ab010fcb349cdb44bfbab0ee6.jpg",
+        "width": 1920,
+        "height": 1080,
+        "size": 101214,
+        "format": "jpg",
+        "thumbnail": "",
+        "blurHash": "e88;0#$MNGn~ob%1RkofofR*0MNbxakCR-bcofRjRjxZIpW.R*aeof",
+        "gif": null,
+        "avgHueLight": "#43382b",
+        "avgHueDark": "#43382b",
+        "id": "0"
+      },
+      "postTitle": "Great"
+    },
+    "stars": [
+      {
+        "staffId": "6788255266560690664",
+        "staffType": 2,
+        "name": "James Cameron",
+        "character": "Director",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/11/15/cdb17ee9325004c3f10d07645bba5eee.jpg",
+        "detailPath": "james-cameron-oI0PiHqhs58"
+      },
+      {
+        "staffId": "4812628369768599328",
+        "staffType": 1,
+        "name": "Leonardo DiCaprio",
+        "character": "Jack Dawson",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/e7916198945e22e16380068fdf323388.jpg",
+        "detailPath": "leonardo-dicaprio-IoJ6Eh7TvJ5"
+      },
+      {
+        "staffId": "2941576238643171000",
+        "staffType": 1,
+        "name": "Kate Winslet",
+        "character": "Rose DeWitt Bukater",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/96e874673520c13e8b4232132bbd3f4f.jpg",
+        "detailPath": "kate-winslet-kcfQmgVriv3"
+      },
+      {
+        "staffId": "9124877789536079544",
+        "staffType": 1,
+        "name": "Billy Zane",
+        "character": "Cal Hockley",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/bbe4672de58bc2a7c25869c70d8084cf.jpg",
+        "detailPath": "billy-zane-CpX9ayi24Sa"
+      },
+      {
+        "staffId": "367575537555492640",
+        "staffType": 1,
+        "name": "Kathy Bates",
+        "character": "Molly Brown",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/24e18e744df67ae5621b6a790f3b6f44.jpg",
+        "detailPath": "kathy-bates-O9Op2tZu9r"
+      },
+      {
+        "staffId": "5335380178079993528",
+        "staffType": 1,
+        "name": "Frances Fisher",
+        "character": "Ruth DeWitt Bukater",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/a94da09d09a9380f37699ab789d2aa4a.jpg",
+        "detailPath": "frances-fisher-cMLId1468m6"
+      },
+      {
+        "staffId": "2219663292124516136",
+        "staffType": 1,
+        "name": "Gloria Stuart",
+        "character": "Old Rose",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/33c443299b53c03c2d6ddba5e7f0dea7.jpg",
+        "detailPath": "gloria-stuart-cGIAi035YD2"
+      },
+      {
+        "staffId": "1414152277525417656",
+        "staffType": 1,
+        "name": "Bill Paxton",
+        "character": "Brock Lovett",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/bdfca2b56c16c2ec0612faf3d915c745.jpg",
+        "detailPath": "bill-paxton-qZuwmSBPsG1"
+      },
+      {
+        "staffId": "1524068255929880248",
+        "staffType": 1,
+        "name": "Bernard Hill",
+        "character": "Captain Smith",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/04fc231121bcd0e72c3bccdb1771800e.jpg",
+        "detailPath": "bernard-hill-iLfTyjqfAO1"
+      },
+      {
+        "staffId": "1670857456283963168",
+        "staffType": 1,
+        "name": "David Warner",
+        "character": "Spicer Lovejoy",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/49230b8932857cc6bdb7c3e2e14089eb.jpg",
+        "detailPath": "david-warner-0izfhvMxqZ1"
+      },
+      {
+        "staffId": "7511041010563960608",
+        "staffType": 1,
+        "name": "Victor Garber",
+        "character": "Thomas Andrews",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/67f9c3eeccb36e1139a76fc43b5e40ae.jpg",
+        "detailPath": "victor-garber-IcdPT29EQW8"
+      },
+      {
+        "staffId": "167218130694065952",
+        "staffType": 1,
+        "name": "Jonathan Hyde",
+        "character": "Bruce Ismay",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/64ad423c3d8df3665a167c8e47afc31a.jpg",
+        "detailPath": "jonathan-hyde-Wb9JKXmRlc"
+      },
+      {
+        "staffId": "7683866646264827680",
+        "staffType": 1,
+        "name": "Suzy Amis",
+        "character": "Lizzy Calvert",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/f6a78e19e260d9a48ff86f2fb71db59e.jpg",
+        "detailPath": "suzy-amis-codkphPbC99"
+      },
+      {
+        "staffId": "6831349310551379752",
+        "staffType": 1,
+        "name": "Lewis Abernathy",
+        "character": "Lewis Bodine",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/16/ca36fd298598960e8994d7e3660ba54e.jpg",
+        "detailPath": "lewis-abernathy-0G5BzvrED88"
+      },
+      {
+        "staffId": "8387554088040419000",
+        "staffType": 1,
+        "name": "Nicholas Cascone",
+        "character": "Bobby Buell",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/16/9d03932f443614066ba4b9e23750af59.jpg",
+        "detailPath": "nicholas-cascone-Aoxy7jn5BZ9"
+      },
+      {
+        "staffId": "2219663292123991848",
+        "staffType": 1,
+        "name": "Anatoly M. Sagalevitch",
+        "character": "Anatoly Milkailavich",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2023/11/16/4c134941223f441e4a5a120bf13bec12.jpg",
+        "detailPath": "anatoly-m-sagalevitch-Whwyi035YD2"
+      },
+      {
+        "staffId": "7563536093722595104",
+        "staffType": 1,
+        "name": "Danny Nucci",
+        "character": "Fabrizio",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/878784fa22c7d4d13dbd34eff34fcc54-s.jpg",
+        "detailPath": "danny-nucci-OrlaiqG4J09"
+      },
+      {
+        "staffId": "2219663292125040424",
+        "staffType": 1,
+        "name": "Jason Barry",
+        "character": "Tommy Ryan",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/06e5bf3447d5d146f1345eded2424b37.jpg",
+        "detailPath": "jason-barry-s4VCi035YD2"
+      },
+      {
+        "staffId": "7321326876260978360",
+        "staffType": 1,
+        "name": "Ewan Stewart",
+        "character": "1st Officer Murdoch",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/09/02/67c4d5546b2a7ca58035758547ee5b1b.jpg",
+        "detailPath": "ewan-stewart-4qaW5kNKPI8"
+      },
+      {
+        "staffId": "6788255266560690664",
+        "staffType": 3,
+        "name": "James Cameron",
+        "character": "Writer",
+        "avatarUrl": "https://pbcdnw.aoneroom.com/image/2022/11/15/cdb17ee9325004c3f10d07645bba5eee.jpg",
+        "detailPath": "james-cameron-oI0PiHqhs58"
+      }
+    ],
+    "resource": {
+      "seasons": [
+        {
+          "se": 0,
+          "maxEp": 0,
+          "allEp": "",
+          "resolutions": [
+            {
+              "resolution": 360,
+              "epNum": 1
+            },
+            {
+              "resolution": 480,
+              "epNum": 1
+            },
+            {
+              "resolution": 720,
+              "epNum": 1
+            },
+            {
+              "resolution": 1080,
+              "epNum": 1
+            }
+          ]
+        }
+      ],
+      "source": "ailok.pe",
+      "uploadBy": "Ruth_colombe"
+    },
+    "metadata": {
+      "title": "Titanic",
+      "description": "A seventeen-year-old aristocrat falls in love with a kind but poor artist aboard the luxurious, ill-fated R.M.S. Titanic.",
+      "keyWords": "iceberg,sailor's death,love affair,mass death,sunken ship,drowning,titanic,sea captain,nude modeling,lifeboat",
+      "image": "https://pbcdnw.aoneroom.com/image/2026/01/27/230959923bb04800208b0817abb8247c.jpg",
+      "url": "h5.aoneroom.com/wefeed-h5-bff/web/subject/detail?subjectId=5390197429792821032",
+      "referer": "https://h5.aoneroom.com"
+    },
+    "url": "h5.aoneroom.com/wefeed-h5-bff/web/subject/detail?subjectId=5390197429792821032",
+    "referer": "https://h5.aoneroom.com",
+    "isForbid": false,
+    "watchTimeLimit": 15
+  }
+}

@@ -1,0 +1,118 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { getMovieProviderService } from "@/lib/providers/service";
+import { TitleDetailHero } from "@/components/detail/TitleDetailHero";
+import { CastAndCrewStrip } from "@/components/detail/CastAndCrewStrip";
+import { MovieMediaAvailability } from "@/components/detail/MovieMediaAvailability";
+import { MovieRail } from "@/components/cinema/MovieRail";
+import { ErrorState } from "@/components/ui/StateViews";
+import type { MediaResolutionBundle, ProviderKey } from "@/types/media";
+
+export const dynamic = "force-dynamic";
+
+function parseProvider(raw: string): ProviderKey | null {
+  if (raw === "moviebox" || raw === "jsmoviebox") return raw;
+  return null;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ providerKey: string; subjectId: string }>;
+}): Promise<Metadata> {
+  const { providerKey, subjectId } = await params;
+  const provider = parseProvider(providerKey);
+  if (!provider) return { title: "Title Not Found" };
+
+  try {
+    const details = await getMovieProviderService().getDetails(subjectId, provider);
+    return {
+      title: details.year ? `${details.title} (${details.year})` : details.title,
+      description: details.overview || `Watch and explore ${details.title} on ChinnuVerse.`,
+      openGraph: {
+        title: details.title,
+        description: details.overview || undefined,
+        images: details.backdropUrl || details.posterUrl ? [details.backdropUrl || details.posterUrl!] : undefined,
+      },
+    };
+  } catch {
+    return { title: "Movie Details" };
+  }
+}
+
+export default async function MovieDetailPage({
+  params,
+}: {
+  params: Promise<{ providerKey: string; subjectId: string }>;
+}) {
+  const { providerKey, subjectId } = await params;
+  const provider = parseProvider(providerKey);
+  if (!provider) notFound();
+
+  const service = getMovieProviderService();
+
+  let details;
+  try {
+    details = await service.getDetails(subjectId, provider);
+  } catch {
+    return (
+      <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
+        <ErrorState
+          title="Movie details unavailable"
+          description="This title could not be found or upstream catalog providers are currently unavailable."
+          secondaryHref="/discover"
+          secondaryLabel="Back to Discover"
+        />
+      </div>
+    );
+  }
+
+  if (details.mediaType === "series") {
+    redirect(`/series/${encodeURIComponent(details.provider)}/${encodeURIComponent(details.subjectId)}`);
+  }
+
+  const [recsRes, mediaRes] = await Promise.allSettled([
+    service.getRecommendations(subjectId, details.provider, 1, 18),
+    details.hasResource && details.detailPath
+      ? service.getMediaBundle({
+          subjectId: details.subjectId,
+          detailPath: details.detailPath,
+          season: 0,
+          episode: 0,
+          preferredProvider: details.provider,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const recommendations =
+    recsRes.status === "fulfilled"
+      ? recsRes.value.filter((item) => item.subjectId !== details.subjectId)
+      : [];
+
+  const mediaBundle: MediaResolutionBundle | null =
+    mediaRes.status === "fulfilled" ? mediaRes.value : null;
+
+  const playable = mediaBundle ? mediaBundle.streams.length > 0 : details.hasResource;
+
+  return (
+    <div className="mx-auto max-w-[1320px] space-y-10 px-4 py-6 md:space-y-12 md:px-8 md:py-10">
+      <TitleDetailHero
+        details={details}
+        playable={playable}
+        downloads={mediaBundle?.downloads}
+      />
+
+      <MovieMediaAvailability item={details} bundle={mediaBundle} />
+
+      <CastAndCrewStrip cast={details.cast} />
+
+      {recommendations.length > 0 && (
+        <MovieRail
+          title="More Like This"
+          subtitle="Recommended movies and titles"
+          items={recommendations}
+        />
+      )}
+    </div>
+  );
+}
