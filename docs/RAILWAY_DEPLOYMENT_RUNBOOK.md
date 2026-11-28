@@ -25,7 +25,7 @@ Configure **Supabase Dashboard → Authentication → URL Configuration**:
 ## 3. Railway Project Configuration
 1. **Create Project:** In Railway, click **New Project → Deploy from GitHub repo** and select `ChinnuVerse`.
 2. **Build & Start Settings** (also codified in [`railway.json`](../railway.json)):
-   - Builder: `NIXPACKS` (auto-detected Next.js App Router)
+   - Builder: `RAILPACK` (Node `>=22.0.0` declared in `package.json` `engines`)
    - Build command: `npm run build`
    - Start command: `npm start` (`next start -H 0.0.0.0 -p ${PORT:-3000}`)
    - Healthcheck path: `/api/health` (`healthcheckTimeout: 60`)
