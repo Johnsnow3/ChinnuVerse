@@ -18,6 +18,7 @@ import { METADATA_TTL_MS, MetadataTtlCache, type CacheStats } from "./cache";
 import { ProviderCircuitBreaker, type CircuitSnapshot } from "./circuit-breaker";
 import { JSMovieBoxProvider, MovieBoxProvider } from "./moviebox-adapter";
 import { ProviderUpstreamError } from "./http";
+import { deduplicateCards } from "./normalizer";
 
 export interface ProviderServiceConfig {
   primary?: MovieProvider;
@@ -44,6 +45,7 @@ export class MovieProviderService {
   private readonly providers: Record<ProviderKey, MovieProvider>;
   private readonly cache: MetadataTtlCache;
   private readonly breakers: Record<ProviderKey, ProviderCircuitBreaker>;
+  private readonly inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: ProviderServiceConfig = {}) {
     const env = config.primary && config.fallback ? null : getServerEnv();
@@ -88,108 +90,127 @@ export class MovieProviderService {
       if (cached !== null) {
         return cached;
       }
+      const existing = this.inFlight.get(options.cacheKey);
+      if (existing) {
+        return existing as Promise<T>;
+      }
     }
 
-    const order = this.getOrder(options.preferredProvider);
-    const errors: Array<{ provider: ProviderKey; error: string }> = [];
+    const workPromise = (async (): Promise<T> => {
+      const order = this.getOrder(options.preferredProvider);
+      const errors: Array<{ provider: ProviderKey; error: string }> = [];
 
-    for (let idx = 0; idx < order.length; idx++) {
-      const key = order[idx]!;
-      const provider = this.providers[key];
-      const breaker = this.breakers[key];
-      const fallbackUsed = idx > 0;
+      for (let idx = 0; idx < order.length; idx++) {
+        const key = order[idx]!;
+        const provider = this.providers[key];
+        const breaker = this.breakers[key];
+        const fallbackUsed = idx > 0;
 
-      if (!breaker.canAttempt()) {
-        const msg = "Circuit breaker open";
-        errors.push({ provider: key, error: msg });
-        recordProviderEvent({
-          requestId,
-          provider: key,
-          routeKey: options.routeKey,
-          status: "circuit_open",
-          latencyMs: 0,
-          fallbackUsed,
-          cacheHit: false,
-          error: msg,
-        });
-        continue;
-      }
-
-      const started = Date.now();
-      try {
-        const rawResult = await options.run(provider);
-        const latencyMs = Date.now() - started;
-
-        // If primary returned unusable/empty data on media/details and fallback might help
-        if (
-          idx === 0 &&
-          options.shouldFallbackOnResult &&
-          options.shouldFallbackOnResult(rawResult)
-        ) {
-          errors.push({
+        if (!breaker.canAttempt()) {
+          const msg = "Circuit breaker open";
+          errors.push({ provider: key, error: msg });
+          recordProviderEvent({
+            requestId,
             provider: key,
-            error: "Empty playable result from primary provider",
+            routeKey: options.routeKey,
+            status: "circuit_open",
+            latencyMs: 0,
+            fallbackUsed,
+            cacheHit: false,
+            error: msg,
           });
+          continue;
+        }
+
+        const started = Date.now();
+        try {
+          const rawResult = await options.run(provider);
+          const latencyMs = Date.now() - started;
+
+          // If primary returned unusable/empty data on media/details and fallback might help
+          if (
+            idx === 0 &&
+            options.shouldFallbackOnResult &&
+            options.shouldFallbackOnResult(rawResult)
+          ) {
+            errors.push({
+              provider: key,
+              error: "Empty playable result from primary provider",
+            });
+            recordProviderEvent({
+              requestId,
+              provider: key,
+              routeKey: options.routeKey,
+              status: "error",
+              latencyMs,
+              fallbackUsed,
+              cacheHit: false,
+              error: "Empty playable result from primary provider",
+            });
+            continue;
+          }
+
+          breaker.recordSuccess();
+          recordProviderEvent({
+            requestId,
+            provider: key,
+            routeKey: options.routeKey,
+            status: "success",
+            statusCode: 200,
+            latencyMs,
+            fallbackUsed,
+            cacheHit: false,
+          });
+
+          const finalResult = options.attachMeta
+            ? options.attachMeta(rawResult, key, fallbackUsed)
+            : rawResult;
+
+          if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
+            this.cache.set(options.cacheKey, finalResult, options.ttlMs);
+          }
+
+          return finalResult;
+        } catch (err) {
+          const latencyMs = Date.now() - started;
+          const message = err instanceof Error ? err.message : "Provider error";
+          const statusCode =
+            err instanceof ProviderUpstreamError ? err.statusCode : undefined;
+
+          breaker.recordFailure(message);
+          errors.push({ provider: key, error: message });
           recordProviderEvent({
             requestId,
             provider: key,
             routeKey: options.routeKey,
             status: "error",
+            statusCode,
             latencyMs,
             fallbackUsed,
             cacheHit: false,
-            error: "Empty playable result from primary provider",
+            error: message,
           });
-          continue;
         }
-
-        breaker.recordSuccess();
-        recordProviderEvent({
-          requestId,
-          provider: key,
-          routeKey: options.routeKey,
-          status: "success",
-          statusCode: 200,
-          latencyMs,
-          fallbackUsed,
-          cacheHit: false,
-        });
-
-        const finalResult = options.attachMeta
-          ? options.attachMeta(rawResult, key, fallbackUsed)
-          : rawResult;
-
-        if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
-          this.cache.set(options.cacheKey, finalResult, options.ttlMs);
-        }
-
-        return finalResult;
-      } catch (err) {
-        const latencyMs = Date.now() - started;
-        const message = err instanceof Error ? err.message : "Provider error";
-        const statusCode =
-          err instanceof ProviderUpstreamError ? err.statusCode : undefined;
-
-        breaker.recordFailure(message);
-        errors.push({ provider: key, error: message });
-        recordProviderEvent({
-          requestId,
-          provider: key,
-          routeKey: options.routeKey,
-          status: "error",
-          statusCode,
-          latencyMs,
-          fallbackUsed,
-          cacheHit: false,
-          error: message,
-        });
       }
+
+      throw new AllProvidersFailedError(
+        `All providers failed for ${options.routeKey}`,
+        errors
+      );
+    })();
+
+    if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
+      const key = options.cacheKey;
+      this.inFlight.set(key, workPromise);
+      const cleanup = () => {
+        if (this.inFlight.get(key) === workPromise) {
+          this.inFlight.delete(key);
+        }
+      };
+      workPromise.then(cleanup, cleanup);
     }
 
-    throw new AllProvidersFailedError(
-      `All providers failed for ${options.routeKey}`,
-      errors
-    );
+    return workPromise;
   }
 
   async getHomepage(preferredProvider?: ProviderKey): Promise<HomepagePayload> {
@@ -240,6 +261,106 @@ export class MovieProviderService {
       ttlMs: METADATA_TTL_MS.popularSearches,
       run: (p) => p.popularSearches(),
     });
+  }
+
+  /**
+   * Aggregates recent/latest playable Indian movies across search & live feeds,
+   * excluding adult/erotic entries and sorting newest releases first.
+   */
+  async getLatestIndianMovies(
+    page = 1,
+    perPage = 24
+  ): Promise<{
+    items: MovieCard[];
+    hasMore: boolean;
+  }> {
+    const safePage = Math.max(1, page);
+    const cacheKey = `indian-movies:${safePage}:${perPage}`;
+    const cached = this.cache.get<{ items: MovieCard[]; hasMore: boolean }>(
+      cacheKey
+    );
+    if (cached) return cached;
+
+    const nowYear = new Date().getUTCFullYear();
+    const queries = [
+      `Bollywood ${nowYear}`,
+      `Indian ${nowYear}`,
+      `Bollywood ${nowYear - 1}`,
+      `Indian ${nowYear - 1}`,
+    ];
+
+    const tasks: Array<Promise<unknown>> = queries.map((query) =>
+      this.search({ query, subjectType: "MOVIES", page: safePage, perPage: 24 })
+    );
+
+    if (safePage === 1) {
+      tasks.push(
+        this.getHomepage(),
+        this.getTrending(0, 36),
+        this.getTrending(1, 36)
+      );
+    }
+
+    const settled = await Promise.allSettled(tasks);
+    const collected: MovieCard[] = [];
+    let hasMore = false;
+
+    for (let i = 0; i < settled.length; i++) {
+      const res = settled[i]!;
+      if (res.status !== "fulfilled" || !res.value) continue;
+      if (i < queries.length) {
+        const sr = res.value as SearchResultPage;
+        collected.push(...sr.items);
+        if (sr.hasMore) hasMore = true;
+      } else if ("heroBanners" in (res.value as object)) {
+        const hp = res.value as HomepagePayload;
+        collected.push(
+          ...hp.heroBanners,
+          ...hp.sections.flatMap((s) => s.items)
+        );
+      } else if ("items" in (res.value as object)) {
+        const tr = res.value as { items: MovieCard[] };
+        collected.push(...tr.items);
+      }
+    }
+
+    const deduped = deduplicateCards(collected, true).filter(
+      (item) =>
+        item.mediaType === "movie" &&
+        item.hasResource &&
+        /\bindia\b/i.test((item.country || "").trim())
+    );
+
+    const seenTitleYear = new Set<string>();
+    const sorted = deduped
+      .sort((a, b) => {
+        const da = a.releaseDate || `${a.year ?? 0}-01-01`;
+        const db = b.releaseDate || `${b.year ?? 0}-01-01`;
+        const cmp = db.localeCompare(da);
+        if (cmp !== 0) return cmp;
+        return (b.rating ?? 0) - (a.rating ?? 0);
+      })
+      .filter((item) => {
+        const baseTitle = item.title
+          .replace(/\s*\[[^\]]*\]\s*/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase();
+        const key = `${baseTitle}:${item.year ?? ""}`;
+        if (seenTitleYear.has(key)) return false;
+        seenTitleYear.add(key);
+        return true;
+      });
+
+    const result = {
+      items: sorted.slice(0, perPage),
+      hasMore: hasMore || sorted.length > perPage,
+    };
+
+    if (result.items.length > 0) {
+      this.cache.set(cacheKey, result, METADATA_TTL_MS.trending);
+    }
+    return result;
   }
 
   async search(params: {

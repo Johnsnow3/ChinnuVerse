@@ -245,6 +245,17 @@ export function DiscoverCatalogClient({
                 setFilters((f) => ({ ...f, view: "trending", section: "" }))
               }
             />
+            <GenreChip
+              label="Indian Movies"
+              active={filters.section.toLowerCase() === "indian movies"}
+              onClick={() =>
+                setFilters((f) => ({
+                  ...f,
+                  view: "all",
+                  section: "Indian Movies",
+                }))
+              }
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -437,7 +448,9 @@ export function DiscoverCatalogClient({
                 loading={loadingMore}
                 onClick={() => void fetchDiscover(filters, page + 1, true)}
               >
-                Load More Trending Titles
+                {filters.section.toLowerCase() === "indian movies"
+                  ? "Load More Indian Movies"
+                  : "Load More Trending Titles"}
               </Button>
             </div>
           )}

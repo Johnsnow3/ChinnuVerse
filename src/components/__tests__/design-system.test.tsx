@@ -8,6 +8,8 @@ import { PosterCard } from "@/components/cinema/PosterCard";
 import { TelegramJoinModal } from "@/components/layout/TelegramJoinModal";
 import { CommandSearchModal } from "@/components/layout/CommandSearchModal";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SiteFooter } from "@/components/layout/SiteFooter";
+import { ChinnuVerseLogo } from "@/components/brand/ChinnuVerseLogo";
 import type { MovieCard } from "@/types/media";
 
 const pushMock = vi.fn();
@@ -182,5 +184,19 @@ describe("M2 Design System & Brand Shell", () => {
 
     fireEvent.click(screen.getByLabelText("Dismiss notification"));
     expect(screen.queryByText("Saved item")).toBeNull();
+  });
+
+  it("omits provider adapter credit in SiteFooter and tightens ChinnuVerseLogo wordmark spacing", () => {
+    const { container } = render(
+      <>
+        <ChinnuVerseLogo variant="navbar" size="sm" />
+        <SiteFooter />
+      </>
+    );
+
+    expect(screen.queryByText(/Powered by MovieBox/i)).toBeNull();
+    const navSvg = container.querySelector("svg");
+    expect(navSvg?.getAttribute("viewBox")).toBe("11 11 38 43");
+    expect(container.querySelector(".gap-0")).toBeTruthy();
   });
 });

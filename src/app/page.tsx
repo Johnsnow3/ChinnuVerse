@@ -14,10 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const service = getMovieProviderService();
 
-  const [homepageRes, trendingRes, popularRes, collections] =
+  const [homepageRes, trendingRes, indianRes, popularRes, collections] =
     await Promise.allSettled([
       service.getHomepage(),
       service.getTrending(0, 18),
+      service.getLatestIndianMovies(1, 18),
       service.getPopularSearches(),
       getPublishedCollections(),
     ]);
@@ -31,10 +32,13 @@ export default async function HomePage() {
     homepageRes.status === "fulfilled" ? homepageRes.value : null;
   const trendingItems =
     trendingRes.status === "fulfilled" ? trendingRes.value.items : [];
+  const indianMovies =
+    indianRes.status === "fulfilled" ? indianRes.value.items : [];
   const popularSearches =
     popularRes.status === "fulfilled" ? popularRes.value : [];
 
-  const allFailed = !homepage && trendingItems.length === 0;
+  const allFailed =
+    !homepage && trendingItems.length === 0 && indianMovies.length === 0;
 
   if (allFailed) {
     return (
@@ -61,6 +65,7 @@ export default async function HomePage() {
   const allPool = deduplicateCards([
     ...heroItems,
     ...trendingItems,
+    ...indianMovies,
     ...curatedSections.flatMap((s) => s.items),
   ]);
 
@@ -91,6 +96,15 @@ export default async function HomePage() {
           items={trendingItems}
           seeAllHref="/discover?view=trending"
           ranked
+        />
+      )}
+
+      {indianMovies.length > 0 && (
+        <MovieRail
+          title="Indian Movies"
+          subtitle="Recent and latest Indian cinema releases"
+          items={indianMovies}
+          seeAllHref="/discover?section=Indian+Movies"
         />
       )}
 

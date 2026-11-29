@@ -76,25 +76,41 @@ export default async function DiscoverPage({
 
   const service = getMovieProviderService();
 
-  const [homepageRes, trendingRes] = await Promise.allSettled([
+  const isIndianSection =
+    initialFilters.section.toLowerCase() === "indian movies";
+  const isIndiaCountry = initialFilters.country.toLowerCase() === "india";
+
+  const [homepageRes, trendingRes, indianRes] = await Promise.allSettled([
     service.getHomepage(),
     service.getTrending(0, 24),
+    service.getLatestIndianMovies(1, 24),
   ]);
 
   const homepage =
     homepageRes.status === "fulfilled" ? homepageRes.value : null;
   const trendingItems =
     trendingRes.status === "fulfilled" ? trendingRes.value.items : [];
+  const indianData =
+    indianRes.status === "fulfilled"
+      ? indianRes.value
+      : { items: [], hasMore: false };
 
   const initialError =
-    !homepage && trendingItems.length === 0
+    !homepage && trendingItems.length === 0 && indianData.items.length === 0
       ? "Both catalog providers failed to respond."
       : null;
 
-  const sections = (homepage?.sections ?? []).map((s) => s.title);
+  const sections = [
+    "Indian Movies",
+    ...(homepage?.sections ?? [])
+      .map((s) => s.title)
+      .filter((t) => t.toLowerCase() !== "indian movies"),
+  ];
 
   let pool: MovieCard[] = [];
-  if (view === "trending") {
+  if (isIndianSection) {
+    pool = indianData.items;
+  } else if (view === "trending") {
     pool = trendingItems;
   } else if (initialFilters.section && homepage) {
     const matched = homepage.sections.find(
@@ -104,12 +120,14 @@ export default async function DiscoverPage({
   } else {
     pool = deduplicateCards([
       ...trendingItems,
+      ...(isIndiaCountry ? indianData.items : []),
       ...(homepage?.sections.flatMap((s) => s.items) ?? []),
+      ...indianData.items,
     ]);
   }
 
   const availableGenres = Array.from(new Set(pool.flatMap((i) => i.genres)))
-    .filter((g) => g.toLowerCase() !== "adult")
+    .filter((g) => g.toLowerCase() !== "adult" && g.toLowerCase() !== "erotic")
     .sort((a, b) => a.localeCompare(b));
 
   const availableCountries = Array.from(
@@ -126,7 +144,13 @@ export default async function DiscoverPage({
     <DiscoverCatalogClient
       initialFilters={initialFilters}
       initialItems={filtered}
-      initialHasMore={view === "trending" ? pool.length >= 18 : true}
+      initialHasMore={
+        isIndianSection
+          ? indianData.hasMore
+          : view === "trending"
+          ? pool.length >= 18
+          : true
+      }
       availableGenres={availableGenres}
       availableCountries={availableCountries}
       sections={sections}

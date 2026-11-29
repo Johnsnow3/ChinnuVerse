@@ -30,6 +30,12 @@ import type { z } from "zod";
 const ADULT_SUGGESTION_RE =
   /\b(porn|xxx|hentai|sex\s+video|hardcore\s+sex|nude|onlyfans)\b/i;
 
+const UNSAFE_GENRE_TOKENS = new Set(["adult", "erotic"]);
+
+export function hasUnsafeGenre(genres: string[]): boolean {
+  return genres.some((g) => UNSAFE_GENRE_TOKENS.has(g.trim().toLowerCase()));
+}
+
 export function mapMediaType(subjectType?: number): MediaType {
   if (subjectType === 1) return "movie";
   if (subjectType === 2) return "series";
@@ -39,11 +45,11 @@ export function mapMediaType(subjectType?: number): MediaType {
 export function isUnsafeAdultSubject(subject: UpstreamSubject): boolean {
   if (subject.isPornographic) return true;
   if (subject.webHighRisk) return true;
-  const genre = (subject.genre || "").toLowerCase();
-  if (genre.split(",").map((g) => g.trim()).includes("adult")) {
-    return true;
-  }
-  return false;
+  const genres = (subject.genre || "")
+    .split(",")
+    .map((g) => g.trim())
+    .filter(Boolean);
+  return hasUnsafeGenre(genres);
 }
 
 export function isUnsafeSuggestionTerm(word: string): boolean {
@@ -127,10 +133,7 @@ export function deduplicateCards(
   const seen = new Set<string>();
   const out: MovieCard[] = [];
   for (const card of cards) {
-    if (
-      filterAdult &&
-      card.genres.some((g) => g.toLowerCase() === "adult")
-    ) {
+    if (filterAdult && hasUnsafeGenre(card.genres)) {
       continue;
     }
     if (seen.has(card.id)) continue;

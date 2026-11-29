@@ -14,6 +14,12 @@ const MARK_SIZE = {
   lg: "h-12 w-12",
 } as const;
 
+const WORDMARK_MARK_SIZE = {
+  sm: "h-6 w-auto",
+  md: "h-7 w-auto",
+  lg: "h-9 sm:h-11 w-auto",
+} as const;
+
 const WORDMARK_TEXT = {
   sm: "text-xl",
   md: "text-2xl",
@@ -28,13 +34,21 @@ const WORDMARK_TEXT = {
 export function ChinnuVerseMark({
   className,
   showFilmstrip = true,
+  tightWordmark = false,
 }: {
   className?: string;
   showFilmstrip?: boolean;
+  tightWordmark?: boolean;
 }) {
   return (
     <svg
-      viewBox="0 0 64 64"
+      viewBox={
+        tightWordmark
+          ? showFilmstrip
+            ? "11 11 43 48"
+            : "11 11 38 43"
+          : "0 0 64 64"
+      }
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
@@ -54,7 +68,11 @@ export function ChinnuVerseMark({
       />
       {/* 4-point cinema sparkle */}
       <path
-        d="M52 10L53.6 14.4L58 16L53.6 17.6L52 22L50.4 17.6L46 16L50.4 14.4L52 10Z"
+        d={
+          tightWordmark
+            ? "M44.5 11.5L45.7 14.9L49.1 16.1L45.7 17.3L44.5 20.7L43.3 17.3L39.9 16.1L43.3 14.9L44.5 11.5Z"
+            : "M52 10L53.6 14.4L58 16L53.6 17.6L52 22L50.4 17.6L46 16L50.4 14.4L52 10Z"
+        }
         fill="#F5F0E8"
       />
       {/* Simplified curved filmstrip accent */}
@@ -92,14 +110,15 @@ export function ChinnuVerseLogo({
         className
       )}
     >
-      <div className="relative inline-flex items-center gap-1.5">
+      <div className="relative inline-flex items-center gap-0">
         <ChinnuVerseMark
-          className={MARK_SIZE[size]}
+          className={WORDMARK_MARK_SIZE[size]}
           showFilmstrip={variant === "full"}
+          tightWordmark
         />
         <span
           className={cn(
-            "font-display font-bold tracking-tight text-warm-white leading-none",
+            "font-display font-bold tracking-tight text-warm-white leading-none -ml-0.5",
             WORDMARK_TEXT[size]
           )}
         >

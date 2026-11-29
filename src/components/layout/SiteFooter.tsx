@@ -179,9 +179,6 @@ export function SiteFooter() {
           <p>
             © {new Date().getFullYear()} {BRAND.name} · Created by {BRAND.creator}
           </p>
-          <p>
-            Powered by MovieBox & JSMovieBox provider adapters · Playback & downloads enabled only for available authorized sources.
-          </p>
         </div>
       </div>
     </footer>

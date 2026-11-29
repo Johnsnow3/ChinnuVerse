@@ -83,16 +83,29 @@ export async function GET(request: NextRequest) {
   try {
     let pool: MovieCard[] = [];
     let sectionTitles: string[] = [];
+    let customHasMore: boolean | undefined;
+    const isIndianSection = opts.section.toLowerCase() === "indian movies";
+    const isIndiaCountry = opts.country.toLowerCase() === "india";
 
-    if (opts.view === "trending" || opts.page > 0) {
+    if (isIndianSection || (isIndiaCountry && opts.page > 0)) {
+      const indian = await service.getLatestIndianMovies(opts.page + 1, 24);
+      pool = indian.items;
+      customHasMore = indian.hasMore;
+    } else if (opts.view === "trending" || opts.page > 0) {
       const tr = await service.getTrending(opts.page, 24);
       pool = tr.items;
     } else {
-      const [homepage, trending] = await Promise.all([
+      const [homepage, trending, indian] = await Promise.all([
         service.getHomepage(),
         service.getTrending(0, 24),
+        service.getLatestIndianMovies(1, 24),
       ]);
-      sectionTitles = homepage.sections.map((s) => s.title);
+      sectionTitles = [
+        "Indian Movies",
+        ...homepage.sections
+          .map((s) => s.title)
+          .filter((t) => t.toLowerCase() !== "indian movies"),
+      ];
 
       if (opts.section) {
         const matched = homepage.sections.find(
@@ -102,6 +115,7 @@ export async function GET(request: NextRequest) {
       } else {
         pool = deduplicateCards([
           ...trending.items,
+          ...indian.items,
           ...homepage.sections.flatMap((s) => s.items),
         ]);
       }
@@ -110,7 +124,7 @@ export async function GET(request: NextRequest) {
     const availableGenres = Array.from(
       new Set(pool.flatMap((item) => item.genres))
     )
-      .filter((g) => g.toLowerCase() !== "adult")
+      .filter((g) => g.toLowerCase() !== "adult" && g.toLowerCase() !== "erotic")
       .sort((a, b) => a.localeCompare(b));
 
     const availableCountries = Array.from(
@@ -127,7 +141,12 @@ export async function GET(request: NextRequest) {
       {
         items: filtered,
         page: opts.page,
-        hasMore: opts.view === "trending" ? pool.length >= 18 : opts.page === 0,
+        hasMore:
+          customHasMore !== undefined
+            ? customHasMore
+            : opts.view === "trending"
+            ? pool.length >= 18
+            : opts.page === 0,
         availableGenres,
         availableCountries,
         sections: sectionTitles,

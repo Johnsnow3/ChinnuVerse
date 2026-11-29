@@ -157,4 +157,105 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
       AllProvidersFailedError
     );
   });
+
+  it("aggregates latest SFW Indian movies sorted newest-first and filters adult/erotic entries", async () => {
+    const mockFetch = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("/api/search")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "success",
+              data: {
+                pager: { page: "1", perPage: 24, totalCount: 5, hasMore: false },
+                items: [
+                  {
+                    subjectId: "ind-1",
+                    subjectType: 1,
+                    title: "Spam Film",
+                    genre: "Erotic,Hot,Romance",
+                    countryName: "India",
+                    releaseDate: "2026-11-20",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "ind-2",
+                    subjectType: 1,
+                    title: "Latest Action Hit",
+                    genre: "Action,Drama",
+                    countryName: "India",
+                    releaseDate: "2026-11-15",
+                    imdbRatingValue: "8.2",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "ind-2b",
+                    subjectType: 1,
+                    title: "Latest Action Hit [Hindi]",
+                    genre: "Action,Drama",
+                    countryName: "India",
+                    releaseDate: "2026-11-15",
+                    imdbRatingValue: "7.5",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "ind-3",
+                    subjectType: 2,
+                    title: "Indian Series Should Skip",
+                    genre: "Drama",
+                    countryName: "India",
+                    releaseDate: "2026-11-22",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "us-1",
+                    subjectType: 1,
+                    title: "Hollywood Film",
+                    genre: "Action",
+                    countryName: "United States",
+                    releaseDate: "2026-11-25",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "ind-4",
+                    subjectType: 1,
+                    title: "Earlier Indian Hit",
+                    genre: "Thriller",
+                    countryName: "India",
+                    releaseDate: "2025-08-01",
+                    hasResource: true,
+                  },
+                ],
+              },
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      if (url.includes("/api/homepage")) {
+        return Promise.resolve(
+          new Response(readFixtureText("primary-homepage.json"), { status: 200 })
+        );
+      }
+      return Promise.resolve(
+        new Response(readFixtureText("primary-trending.json"), { status: 200 })
+      );
+    });
+
+    const service = new MovieProviderService({
+      primary: new MovieBoxProvider("https://primary.test", {
+        fetchImpl: mockFetch,
+      }),
+      fallback: new JSMovieBoxProvider("https://fallback.test", {
+        fetchImpl: mockFetch,
+      }),
+      cache: new MetadataTtlCache(),
+    });
+
+    const res = await service.getLatestIndianMovies(1, 24);
+    expect(res.items.map((x) => x.title)).toEqual([
+      "Latest Action Hit",
+      "Earlier Indian Hit",
+    ]);
+  });
 });
