@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronLeft, ChevronRight, Play, Tv } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Play, Tv, X } from "lucide-react";
 import { GenreChip } from "@/components/cinema/GenreChip";
 import { Badge } from "@/components/ui/Badge";
 import { buttonVariants } from "@/components/ui/Button";
@@ -23,6 +23,8 @@ export interface PlayerSeriesDrawerProps {
   currentEpisode: number;
   autoplayNext: boolean;
   onToggleAutoplayNext: (next: boolean) => void;
+  variant?: "inline" | "overlay";
+  onCloseOverlay?: () => void;
 }
 
 export function PlayerSeriesDrawer({
@@ -34,9 +36,13 @@ export function PlayerSeriesDrawer({
   currentEpisode,
   autoplayNext,
   onToggleAutoplayNext,
+  variant = "inline",
+  onCloseOverlay,
 }: PlayerSeriesDrawerProps) {
   const [selectedSeason, setSelectedSeason] = useState(currentSeason);
-  const [progressMap, setProgressMap] = useState<Record<string, GuestProgressEntry>>({});
+  const [progressMap, setProgressMap] = useState<
+    Record<string, GuestProgressEntry>
+  >({});
 
   useEffect(() => {
     setSelectedSeason(currentSeason);
@@ -75,25 +81,42 @@ export function PlayerSeriesDrawer({
 
   if (!activeSeason) return null;
 
+  const isOverlay = variant === "overlay";
+
   return (
     <section
       aria-label="Series episodes and playback controls"
-      className="rounded-2xl border border-border bg-charcoal p-5 md:p-6 space-y-5"
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        isOverlay
+          ? "flex h-full w-full flex-col gap-3.5 overflow-y-auto bg-[#101014]/96 p-4 backdrop-blur-xl sm:p-5"
+          : "rounded-xl border border-border/80 bg-charcoal/60 p-3.5 sm:p-5 space-y-3.5"
+      )}
     >
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-warm-white">
-            <Tv className="h-4 w-4 text-cinema-red" />
-            Episodes · Now Playing S{currentSeason} E{currentEpisode}
-          </h2>
-          <p className="text-xs text-muted">
-            Select a season or jump between verified playable episodes.
-          </p>
+      {/* Header Row */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Tv className="h-4 w-4 shrink-0 text-cinema-red" />
+            <h2 className="truncate text-sm font-semibold text-warm-white sm:text-base">
+              Episodes · S{currentSeason} E{currentEpisode}
+            </h2>
+          </div>
+
+          {isOverlay && onCloseOverlay && (
+            <button
+              type="button"
+              aria-label="Close episodes panel"
+              onClick={onCloseOverlay}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-warm-white hover:bg-white/20 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Autoplay Next Toggle (default OFF per PRD) */}
-          <label className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-midnight px-3.5 py-1 text-xs font-medium text-warm-white cursor-pointer select-none">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-white/10 bg-midnight/80 px-3 py-1 text-xs font-medium text-warm-white/90 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoplayNext}
@@ -106,18 +129,29 @@ export function PlayerSeriesDrawer({
           {adjacent.prev && (
             <Link
               href={makeWatchUrl(adjacent.prev.season, adjacent.prev.episode)}
-              className={buttonVariants({ variant: "secondary", size: "sm" })}
+              onClick={() => onCloseOverlay?.()}
+              className={buttonVariants({
+                variant: "secondary",
+                size: "sm",
+                className: "h-8 px-2.5 text-xs",
+              })}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Prev (S{adjacent.prev.season}E{adjacent.prev.episode})
+              S{adjacent.prev.season}E{adjacent.prev.episode}
             </Link>
           )}
+
           {adjacent.next && (
             <Link
               href={makeWatchUrl(adjacent.next.season, adjacent.next.episode)}
-              className={buttonVariants({ variant: "primary", size: "sm" })}
+              onClick={() => onCloseOverlay?.()}
+              className={buttonVariants({
+                variant: "primary",
+                size: "sm",
+                className: "h-8 px-3 text-xs",
+              })}
             >
-              Next (S{adjacent.next.season}E{adjacent.next.episode})
+              Next · S{adjacent.next.season}E{adjacent.next.episode}
               <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           )}
@@ -125,28 +159,57 @@ export function PlayerSeriesDrawer({
       </div>
 
       {/* Season Selector */}
-      <div role="tablist" aria-label="Season selector" className="flex flex-wrap gap-2">
-        {seasons.map((s) => (
-          <GenreChip
-            key={s.seasonNumber}
-            role="tab"
-            aria-selected={s.seasonNumber === activeSeason.seasonNumber}
-            label={`Season ${s.seasonNumber}`}
-            active={s.seasonNumber === activeSeason.seasonNumber}
-            onClick={() => setSelectedSeason(s.seasonNumber)}
-          />
-        ))}
-      </div>
+      {seasons.length > 1 && (
+        <div
+          role="tablist"
+          aria-label="Season selector"
+          className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5"
+        >
+          {seasons.map((s) => (
+            <GenreChip
+              key={s.seasonNumber}
+              role="tab"
+              aria-selected={s.seasonNumber === activeSeason.seasonNumber}
+              label={`Season ${s.seasonNumber}`}
+              active={s.seasonNumber === activeSeason.seasonNumber}
+              onClick={() => setSelectedSeason(s.seasonNumber)}
+            />
+          ))}
+        </div>
+      )}
+      {seasons.length === 1 && (
+        <div role="tablist" aria-label="Season selector" className="flex flex-wrap gap-1.5">
+          {seasons.map((s) => (
+            <GenreChip
+              key={s.seasonNumber}
+              role="tab"
+              aria-selected={s.seasonNumber === activeSeason.seasonNumber}
+              label={`Season ${s.seasonNumber}`}
+              active={s.seasonNumber === activeSeason.seasonNumber}
+              onClick={() => setSelectedSeason(s.seasonNumber)}
+            />
+          ))}
+        </div>
+      )}
 
-      {/* Episode List */}
-      <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      {/* Compact Episode List */}
+      <div
+        className={cn(
+          isOverlay
+            ? "grid grid-cols-1 gap-2"
+            : "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+        )}
+      >
         {activeSeason.availableEpisodes.map((ep) => {
           const isCurrent =
             activeSeason.seasonNumber === currentSeason && ep === currentEpisode;
           const prog = progressMap[`s${activeSeason.seasonNumber}:e${ep}`];
           const pct =
             prog && prog.durationSeconds > 0
-              ? Math.min(100, Math.round((prog.positionSeconds / prog.durationSeconds) * 100))
+              ? Math.min(
+                  100,
+                  Math.round((prog.positionSeconds / prog.durationSeconds) * 100)
+                )
               : 0;
           const done = Boolean(prog?.completed || pct >= 90);
 
@@ -155,33 +218,37 @@ export function PlayerSeriesDrawer({
               key={ep}
               href={makeWatchUrl(activeSeason.seasonNumber, ep)}
               aria-current={isCurrent ? "page" : undefined}
+              onClick={() => onCloseOverlay?.()}
               className={cn(
-                "flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 transition-colors",
+                "flex flex-col justify-between gap-1.5 rounded-lg border px-3 py-2.5 transition-colors",
                 isCurrent
                   ? "border-cinema-red bg-cinema-red/15"
-                  : "border-border bg-midnight/80 hover:border-border-strong hover:bg-charcoal-elevated"
+                  : "border-white/10 bg-midnight/75 hover:border-white/25 hover:bg-charcoal-elevated"
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-warm-white">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-xs font-semibold text-warm-white sm:text-sm">
                   Episode {ep}
                 </span>
                 {isCurrent ? (
-                  <Badge variant="red">Playing</Badge>
+                  <Badge variant="red" className="px-1.5 py-0.5 text-[10px]">
+                    Playing
+                  </Badge>
                 ) : done ? (
-                  <Badge variant="success">
+                  <Badge variant="success" className="px-1.5 py-0.5 text-[10px]">
                     <CheckCircle2 className="h-3 w-3" />
-                    Watched
                   </Badge>
                 ) : pct > 0 ? (
-                  <Badge variant="gold">{pct}%</Badge>
+                  <span className="text-[10px] font-semibold text-gold tabular-nums">
+                    {pct}%
+                  </span>
                 ) : (
-                  <Play className="h-3.5 w-3.5 text-muted" />
+                  <Play className="h-3 w-3 text-muted" />
                 )}
               </div>
 
               {pct > 0 && !done && (
-                <div className="h-1 w-full overflow-hidden rounded-full bg-charcoal">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full bg-cinema-red"
                     style={{ width: `${pct}%` }}
