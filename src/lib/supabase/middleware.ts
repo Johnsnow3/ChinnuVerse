@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { resolvePublicOrigin } from "@/lib/security/request-origin";
 
 export async function updateSupabaseSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -19,7 +20,8 @@ export async function updateSupabaseSession(request: NextRequest) {
 
   if (!url || !anonKey) {
     if (isAdminRoute) {
-      const signInUrl = new URL("/auth/sign-in", request.url);
+      const origin = resolvePublicOrigin(request);
+      const signInUrl = new URL("/auth/sign-in", origin);
       signInUrl.searchParams.set("next", request.nextUrl.pathname);
       return NextResponse.redirect(signInUrl);
     }
@@ -57,8 +59,9 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
 
   if (isAdminRoute) {
+    const origin = resolvePublicOrigin(request);
     if (!user) {
-      const signInUrl = new URL("/auth/sign-in", request.url);
+      const signInUrl = new URL("/auth/sign-in", origin);
       signInUrl.searchParams.set("next", request.nextUrl.pathname);
       return NextResponse.redirect(signInUrl);
     }
@@ -80,10 +83,10 @@ export async function updateSupabaseSession(request: NextRequest) {
           .maybeSingle();
 
         if (roleRow?.role !== "admin") {
-          return NextResponse.redirect(new URL("/", request.url));
+          return NextResponse.redirect(new URL("/", origin));
         }
       } catch {
-        return NextResponse.redirect(new URL("/", request.url));
+        return NextResponse.redirect(new URL("/", origin));
       }
     }
   }

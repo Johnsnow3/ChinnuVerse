@@ -2,40 +2,40 @@ import { NextRequest, NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeSafeNextPath } from "@/lib/library/merge";
+import { resolvePublicOrigin } from "@/lib/security/request-origin";
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = resolvePublicOrigin(request);
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const next = sanitizeSafeNextPath(searchParams.get("next"), "/profile");
   const authError = searchParams.get("error_description") || searchParams.get("error");
 
+  const redirectToSignIn = (message: string) => {
+    const signInUrl = new URL("/auth/sign-in", origin);
+    signInUrl.searchParams.set("error", message);
+    return NextResponse.redirect(signInUrl);
+  };
+
   if (authError) {
-    return NextResponse.redirect(
-      `${origin}/auth/sign-in?error=${encodeURIComponent(authError)}`
-    );
+    return redirectToSignIn(authError);
   }
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return NextResponse.redirect(
-      `${origin}/auth/sign-in?error=${encodeURIComponent(
-        "Supabase authentication is not configured."
-      )}`
-    );
+    return redirectToSignIn("Supabase authentication is not configured.");
   }
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(
-        `${origin}/auth/sign-in?error=${encodeURIComponent(
-          "Verification link expired or invalid. Please request a new link."
-        )}`
+      return redirectToSignIn(
+        "Verification link expired or invalid. Please request a new link."
       );
     }
-    return NextResponse.redirect(`${origin}${next}`);
+    return NextResponse.redirect(new URL(next, origin));
   }
 
   if (tokenHash && type) {
@@ -44,14 +44,10 @@ export async function GET(request: NextRequest) {
       token_hash: tokenHash,
     });
     if (error) {
-      return NextResponse.redirect(
-        `${origin}/auth/sign-in?error=${encodeURIComponent(
-          "Verification token expired or invalid."
-        )}`
-      );
+      return redirectToSignIn("Verification token expired or invalid.");
     }
-    return NextResponse.redirect(`${origin}${next}`);
+    return NextResponse.redirect(new URL(next, origin));
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  return NextResponse.redirect(new URL(next, origin));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Loader2, LogIn, Mail } from "lucide-react";
@@ -16,6 +16,17 @@ function mapSignInError(message: string): { text: string; unconfirmed: boolean }
   if (lower.includes("email not confirmed")) {
     return {
       text: "Your email address is not verified yet. Check your inbox or resend the verification link.",
+      unconfirmed: true,
+    };
+  }
+  if (
+    lower.includes("otp_expired") ||
+    lower.includes("invalid or has expired") ||
+    lower.includes("verification link expired") ||
+    lower.includes("verification token expired")
+  ) {
+    return {
+      text: "This verification link is invalid, expired, or has already been used. Try signing in below (your email may already be confirmed), or enter your email to resend a new verification link.",
       unconfirmed: true,
     };
   }
@@ -42,14 +53,35 @@ function SignInInner() {
 
   const nextPath = sanitizeSafeNextPath(searchParams.get("next"), "/profile");
   const urlError = searchParams.get("error");
+  const initialError = urlError ? mapSignInError(urlError) : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(urlError);
-  const [needsVerify, setNeedsVerify] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    initialError?.text ?? null
+  );
+  const [needsVerify, setNeedsVerify] = useState(
+    initialError?.unconfirmed ?? false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const rawHash = window.location.hash.replace(/^#/, "");
+    if (!rawHash) return;
+    const hashParams = new URLSearchParams(rawHash);
+    const hashErr =
+      hashParams.get("error_description") ||
+      hashParams.get("error_code") ||
+      hashParams.get("error");
+    if (hashErr && !urlError) {
+      const mapped = mapSignInError(hashErr);
+      setErrorMsg(mapped.text);
+      setNeedsVerify(mapped.unconfirmed);
+    }
+  }, [urlError]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +122,13 @@ function SignInInner() {
 
   const handleResendVerification = async () => {
     const supabase = createSupabaseBrowserClient();
-    if (!supabase || !email.trim()) return;
+    if (!supabase) return;
+    if (!email.trim()) {
+      setErrorMsg(
+        "Enter your email address below first, then click Resend Verification Email."
+      );
+      return;
+    }
     setResending(true);
     try {
       const { error } = await supabase.auth.resend({

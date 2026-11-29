@@ -9,15 +9,18 @@ import SignUpPage from "@/app/auth/sign-up/page";
 import WatchlistPage from "@/app/watchlist/page";
 import ProfilePage from "@/app/profile/page";
 
+let mockSearchParams = new URLSearchParams();
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/watchlist",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
 }));
 
 describe("M8 Auth & Library Pages", () => {
   beforeEach(() => {
     localStorage.clear();
+    mockSearchParams = new URLSearchParams();
   });
 
   afterEach(() => {
@@ -36,6 +39,27 @@ describe("M8 Auth & Library Pages", () => {
     expect(screen.getByText("Welcome Back")).toBeTruthy();
     expect(screen.getByLabelText("Email address")).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
+  });
+
+  it("shows resend verification option on expired verification link errors", () => {
+    mockSearchParams = new URLSearchParams(
+      "error=Email%20link%20is%20invalid%20or%20has%20expired"
+    );
+
+    render(
+      <ToastProvider>
+        <GuestLibraryProvider>
+          <SignInPage />
+        </GuestLibraryProvider>
+      </ToastProvider>
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "already been used"
+    );
+    expect(
+      screen.getByRole("button", { name: "Resend Verification Email" })
+    ).toBeTruthy();
   });
 
   it("validates minimum 8-char password in Sign Up page", async () => {
