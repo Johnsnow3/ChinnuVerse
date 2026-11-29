@@ -1,3 +1,4 @@
+import type { CircuitSnapshot } from "@/lib/providers/circuit-breaker";
 import type { MediaType, ProviderKey } from "@/types/media";
 import type { UserRole } from "@/types/library";
 
@@ -79,3 +80,37 @@ export interface AdminAuditLogRecord {
   safeMetadata: Record<string, unknown>;
   createdAt: string;
 }
+
+export type ProviderPriorityRole = "Primary" | "Secondary";
+export type ProviderHealthState = "Online" | "Degraded" | "Offline" | "Unknown";
+
+export interface ApiProviderPrioritySettings {
+  primaryProvider: ProviderKey;
+  secondaryProvider: ProviderKey;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  updatedByEmail?: string | null;
+  source: "database" | "default";
+}
+
+export interface ApiProviderHealthRecord {
+  provider: ProviderKey;
+  healthStatus: ProviderHealthState;
+  lastCheckedAt: string | null;
+  lastSuccessfulAt: string | null;
+  latencyMs: number | null;
+  statusCode: number | null;
+  consecutiveFailures: number;
+  lastError: string | null;
+}
+
+export interface ApiProviderCardInfo {
+  id: ProviderKey;
+  name: string;
+  baseUrl: string;
+  role: ProviderPriorityRole;
+  isPrimary: boolean;
+  health: ApiProviderHealthRecord;
+  circuit: CircuitSnapshot;
+}
+

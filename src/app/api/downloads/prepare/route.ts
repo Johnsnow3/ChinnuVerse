@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getProviderPrioritySettings } from "@/lib/providers/priority-settings";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { validateAllowedMediaUrl } from "@/lib/security/url-guard";
@@ -9,7 +10,7 @@ import { getPublicSiteConfig } from "@/lib/site/config";
 export const dynamic = "force-dynamic";
 
 const prepareSchema = z.object({
-  provider: z.enum(["moviebox", "jsmoviebox"]).default("moviebox"),
+  provider: z.enum(["moviebox", "jsmoviebox"]).optional(),
   subjectId: z.string().trim().min(1).max(64),
   detailPath: z.string().trim().min(1).max(160),
   season: z.coerce.number().int().min(0).max(100).default(0),
@@ -59,8 +60,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { provider, subjectId, detailPath, season, episode, quality } =
-    parsed.data;
+  const { subjectId, detailPath, season, episode, quality } = parsed.data;
+  const provider =
+    parsed.data.provider ?? (await getProviderPrioritySettings()).primaryProvider;
 
   const siteCfg = await getPublicSiteConfig();
   if (!siteCfg.featureFlags.downloads_enabled) {

@@ -12,6 +12,7 @@ Apply all versioned SQL migrations in [`supabase/migrations/`](../supabase/migra
 1. `202611280001_initial_schema.sql`
 2. `202611280002_rls_and_triggers.sql`
 3. `202611280003_seed_defaults.sql`
+4. `202611290001_api_provider_settings.sql` (Admin-controlled API provider priority & health telemetry; seeds `jsmoviebox` as Primary and `moviebox` as Secondary)
 
 Configure **Supabase Dashboard → Authentication → URL Configuration**:
 - **Site URL:** `https://<your-production-domain>`
@@ -41,8 +42,8 @@ Configure these variables inside **Railway → Service → Variables** (never co
 | `NODE_ENV` | Server | `production` |
 | `APP_BASE_URL` | Server | Canonical `https://...` origin |
 | `NEXT_PUBLIC_APP_URL` | Client & Metadata | Canonical `https://...` origin |
-| `MOVIEBOX_API_BASE_URL` | Server | Primary catalog/media provider (`https://movieboxapi.vercel.app`) |
-| `JSMOVIEBOX_API_BASE_URL` | Server | Fallback catalog/media provider (`https://jsmovieboxapi.vercel.app`) |
+| `MOVIEBOX_API_BASE_URL` | Server | MovieBox provider endpoint (`https://movieboxapi.vercel.app`, default Secondary; dynamically prioritized at `/admin/providers`) |
+| `JSMOVIEBOX_API_BASE_URL` | Server | JSMovieBox provider endpoint (`https://jsmovieboxapi.vercel.app`, default Primary; dynamically prioritized at `/admin/providers`) |
 | `NEXT_PUBLIC_SUPABASE_URL` | Client | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client | Supabase public anon key |
 | `SUPABASE_URL` | Server | Supabase project URL |
@@ -82,5 +83,6 @@ Configure these variables inside **Railway → Service → Variables** (never co
 ## 7. Monitoring & Rollback Strategy
 - **Logs:** Structured JSON logs (`scope: "chinnuverse.provider"`) report `requestId`, `provider`, `routeKey`, `latencyMs`, `status`, `fallbackUsed`, and sanitized errors (no cookies, tokens, or signed media URLs).
 - **Emergency App Flag Controls:** Visit `/admin/settings` to toggle `maintenance_mode` or disable `downloads_enabled` instantaneously without redeploying.
+- **API Provider Priority Management:** Visit `/admin/providers` to inspect health telemetry and swap Primary / Secondary routing between JSMovieBox API (default Primary) and MovieBox API (default Secondary) with immediate database persistence and audit logging.
 - **Railway Rollback:** In **Railway → Deployments**, select the previous known-good deployment and click **Redeploy / Rollback**.
 - **Database Migration Safety:** All schema changes under `supabase/migrations/` are additive and backward-compatible (`if not exists` / nullable columns). Only rollback schema changes with explicit tested SQL scripts after taking a Supabase point-in-time backup.

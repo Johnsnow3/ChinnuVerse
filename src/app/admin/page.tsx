@@ -32,6 +32,12 @@ interface OverviewResponse {
     collections: number;
     activeAnnouncements: number;
   };
+  providerPriority?: {
+    primaryProvider: "moviebox" | "jsmoviebox";
+    secondaryProvider: "moviebox" | "jsmoviebox";
+    primaryName: string;
+    secondaryName: string;
+  };
   providerDiagnostics: {
     cache: { size: number };
     circuits: {
@@ -186,34 +192,36 @@ export default function AdminOverviewPage() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            <div className="flex items-center justify-between rounded-xl border border-border bg-midnight p-3">
-              <span className="font-medium text-warm-white">
-                Primary (MovieBox)
-              </span>
-              <Badge
-                variant={
-                  data.providerDiagnostics.circuits.moviebox.state === "CLOSED"
-                    ? "success"
-                    : "red"
-                }
-              >
-                {data.providerDiagnostics.circuits.moviebox.state}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-border bg-midnight p-3">
-              <span className="font-medium text-warm-white">
-                Fallback (JSMovieBox)
-              </span>
-              <Badge
-                variant={
-                  data.providerDiagnostics.circuits.jsmoviebox.state === "CLOSED"
-                    ? "success"
-                    : "red"
-                }
-              >
-                {data.providerDiagnostics.circuits.jsmoviebox.state}
-              </Badge>
-            </div>
+            {(
+              [
+                {
+                  role: "Primary",
+                  key: data.providerPriority?.primaryProvider ?? "jsmoviebox",
+                  name: data.providerPriority?.primaryName ?? "JSMovieBox API",
+                },
+                {
+                  role: "Secondary",
+                  key: data.providerPriority?.secondaryProvider ?? "moviebox",
+                  name: data.providerPriority?.secondaryName ?? "MovieBox API",
+                },
+              ] as const
+            ).map((entry) => {
+              const state = data.providerDiagnostics.circuits[entry.key].state;
+              const isClosed = state.toUpperCase() === "CLOSED";
+              return (
+                <div
+                  key={entry.key}
+                  className="flex items-center justify-between rounded-xl border border-border bg-midnight p-3"
+                >
+                  <span className="font-medium text-warm-white">
+                    {entry.role} ({entry.name})
+                  </span>
+                  <Badge variant={isClosed ? "success" : "red"}>
+                    {state.toUpperCase()}
+                  </Badge>
+                </div>
+              );
+            })}
             <p className="text-muted">
               Active metadata cache entries:{" "}
               <strong className="text-warm-white">

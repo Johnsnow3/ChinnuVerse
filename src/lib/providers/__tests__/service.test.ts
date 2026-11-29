@@ -36,6 +36,7 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
       fallback: new JSMovieBoxProvider("https://fallback.test", {
         fetchImpl: fallbackFetch,
       }),
+      priorityResolver: () => "moviebox",
       cache: new MetadataTtlCache(),
     });
 
@@ -72,6 +73,7 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
       fallback: new JSMovieBoxProvider("https://fallback.test", {
         fetchImpl: primaryFetch,
       }),
+      priorityResolver: () => "moviebox",
       cache: new MetadataTtlCache(),
     });
 
@@ -118,6 +120,7 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
       fallback: new JSMovieBoxProvider("https://fallback.test", {
         fetchImpl: fallbackFetch,
       }),
+      priorityResolver: () => "moviebox",
       cache: new MetadataTtlCache(),
       breakers: {
         moviebox: primaryBreaker,
@@ -257,5 +260,126 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
       "Latest Action Hit",
       "Earlier Indian Hit",
     ]);
+  });
+
+  it("uses JSMovieBox as default Primary and falls back to MovieBox when JSMovieBox fails", async () => {
+    const callOrder: string[] = [];
+    const movieboxFetch = vi.fn<typeof fetch>(() => {
+      callOrder.push("moviebox");
+      return Promise.resolve(
+        new Response(readFixtureText("primary-media-movie.json"), { status: 200 })
+      );
+    });
+    const jsmovieboxFetch = vi.fn<typeof fetch>(() => {
+      callOrder.push("jsmoviebox");
+      return Promise.resolve(
+        new Response("<!doctype html><html>502</html>", {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        })
+      );
+    });
+
+    const service = new MovieProviderService({
+      providers: {
+        moviebox: new MovieBoxProvider("https://moviebox.test", {
+          fetchImpl: movieboxFetch,
+        }),
+        jsmoviebox: new JSMovieBoxProvider("https://jsmoviebox.test", {
+          fetchImpl: jsmovieboxFetch,
+        }),
+      },
+      cache: new MetadataTtlCache(),
+    });
+
+    const bundle = await service.getMediaBundle({
+      subjectId: "5390197429792821032",
+      detailPath: "titanic-m7a9yt0abq6",
+    });
+
+    expect(callOrder[0]).toBe("jsmoviebox");
+    expect(callOrder[callOrder.length - 1]).toBe("moviebox");
+    expect(jsmovieboxFetch).toHaveBeenCalled();
+    expect(movieboxFetch).toHaveBeenCalledTimes(1);
+    expect(bundle.provider).toBe("moviebox");
+    expect(bundle.fallbackUsed).toBe(true);
+  });
+
+  it("dynamically routes requests according to live priority updates and isolates cache keys by priority", async () => {
+    let activePrimary: "jsmoviebox" | "moviebox" = "jsmoviebox";
+    const movieboxFetch = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(readFixtureText("primary-trending.json"), { status: 200 })
+      )
+    );
+    const jsmovieboxFetch = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(readFixtureText("fallback-trending.json"), { status: 200 })
+      )
+    );
+
+    const service = new MovieProviderService({
+      providers: {
+        moviebox: new MovieBoxProvider("https://moviebox.test", {
+          fetchImpl: movieboxFetch,
+        }),
+        jsmoviebox: new JSMovieBoxProvider("https://jsmoviebox.test", {
+          fetchImpl: jsmovieboxFetch,
+        }),
+      },
+      priorityResolver: () => activePrimary,
+      cache: new MetadataTtlCache(),
+    });
+
+    const first = await service.getTrending(0, 4);
+    expect(first.provider).toBe("jsmoviebox");
+    expect(jsmovieboxFetch).toHaveBeenCalledTimes(1);
+    expect(movieboxFetch).toHaveBeenCalledTimes(0);
+
+    // Switch priority dynamically without restarting or constructing a new service
+    activePrimary = "moviebox";
+    const second = await service.getTrending(0, 4);
+    expect(second.provider).toBe("moviebox");
+    expect(movieboxFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles HTTP 429 rate limits and non-JSON payloads cleanly via fallback, while returning empty search results without failing", async () => {
+    const rateLimitedOrBrokenFetch = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response("Too Many Requests", { status: 429 })
+      )
+    );
+    const emptySearchOkFetch = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            status: "success",
+            data: {
+              pager: { page: "1", perPage: 18, totalCount: 0, hasMore: false },
+              items: [],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const service = new MovieProviderService({
+      providers: {
+        jsmoviebox: new JSMovieBoxProvider("https://jsmoviebox.test", {
+          fetchImpl: rateLimitedOrBrokenFetch,
+        }),
+        moviebox: new MovieBoxProvider("https://moviebox.test", {
+          fetchImpl: emptySearchOkFetch,
+        }),
+      },
+      priorityResolver: () => "jsmoviebox",
+      cache: new MetadataTtlCache(),
+    });
+
+    const searchRes = await service.search({ query: "obscure-nonexistent" });
+    expect(searchRes.provider).toBe("moviebox");
+    expect(searchRes.fallbackUsed).toBe(true);
+    expect(searchRes.items).toEqual([]);
   });
 });

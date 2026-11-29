@@ -1,27 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getServerEnv } from "@/lib/env";
 import {
   ADMIN_NO_STORE,
   requireAdminApiAccess,
   writeAdminAuditLog,
 } from "@/lib/admin/auth";
+import { buildAdminProviderPayload } from "@/lib/providers/admin-response";
 import { getMovieProviderService } from "@/lib/providers/service";
-import { getRecentProviderEvents } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
 
 const providerActionSchema = z.object({
   action: z.enum(["clear_cache", "probe_now"]),
 });
-
-function buildSafeEndpointsSummary() {
-  const env = getServerEnv();
-  return {
-    primaryHost: new URL(env.MOVIEBOX_API_BASE_URL).origin,
-    fallbackHost: new URL(env.JSMOVIEBOX_API_BASE_URL).origin,
-  };
-}
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminApiAccess(request, {
@@ -32,20 +23,17 @@ export async function GET(request: NextRequest) {
 
   const service = getMovieProviderService();
   const probe = request.nextUrl.searchParams.get("probe") === "1";
+  const probeResult = probe
+    ? await service.probeProviders(auth.adminClient)
+    : null;
 
-  const probeResult = probe ? await service.probeProviders() : null;
-  const diagnostics = service.getDiagnostics();
-  const recentEvents = getRecentProviderEvents(40);
+  const payload = await buildAdminProviderPayload({
+    adminClient: auth.adminClient,
+    probeResult,
+    forceRefresh: true,
+  });
 
-  return NextResponse.json(
-    {
-      endpoints: buildSafeEndpointsSummary(),
-      diagnostics,
-      probeResult,
-      recentEvents,
-    },
-    { headers: ADMIN_NO_STORE }
-  );
+  return NextResponse.json(payload, { headers: ADMIN_NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -59,12 +47,18 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400, headers: ADMIN_NO_STORE });
+    return NextResponse.json(
+      { error: "Invalid JSON body." },
+      { status: 400, headers: ADMIN_NO_STORE }
+    );
   }
 
   const parsed = providerActionSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid provider action." }, { status: 400, headers: ADMIN_NO_STORE });
+    return NextResponse.json(
+      { error: "Invalid provider action." },
+      { status: 400, headers: ADMIN_NO_STORE }
+    );
   }
 
   const service = getMovieProviderService();
@@ -89,7 +83,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const probeResult = await service.probeProviders();
+  const probeResult = await service.probeProviders(auth.adminClient);
   await writeAdminAuditLog({
     actorUserId: auth.user.id,
     action: "probe_providers",
@@ -102,13 +96,16 @@ export async function POST(request: NextRequest) {
     adminClient: auth.adminClient,
   });
 
+  const payload = await buildAdminProviderPayload({
+    adminClient: auth.adminClient,
+    probeResult,
+  });
+
   return NextResponse.json(
     {
       ok: true,
       action: "probe_now",
-      probeResult,
-      diagnostics: service.getDiagnostics(),
-      recentEvents: getRecentProviderEvents(40),
+      ...payload,
     },
     { headers: ADMIN_NO_STORE }
   );

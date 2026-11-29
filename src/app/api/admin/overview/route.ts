@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_NO_STORE, requireAdminApiAccess } from "@/lib/admin/auth";
+import {
+  getProviderCatalogMetadata,
+  getProviderPrioritySettings,
+} from "@/lib/providers/priority-settings";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { getRecentProviderEvents } from "@/lib/observability/logger";
 import { isSchemaMissingError } from "@/lib/library/supabase-repo";
@@ -16,6 +20,10 @@ export async function GET(request: NextRequest) {
   const providerService = getMovieProviderService();
   const diagnostics = providerService.getDiagnostics();
   const recentEvents = getRecentProviderEvents(20);
+  const prioritySettings = await getProviderPrioritySettings({
+    client: auth.adminClient,
+  });
+  const catalog = getProviderCatalogMetadata();
 
   let schemaPending = false;
   let counts = {
@@ -93,6 +101,12 @@ export async function GET(request: NextRequest) {
     {
       schemaPending,
       counts,
+      providerPriority: {
+        primaryProvider: prioritySettings.primaryProvider,
+        secondaryProvider: prioritySettings.secondaryProvider,
+        primaryName: catalog[prioritySettings.primaryProvider].name,
+        secondaryName: catalog[prioritySettings.secondaryProvider].name,
+      },
       providerDiagnostics: diagnostics,
       recentProviderEvents: recentEvents,
       recentAudit,

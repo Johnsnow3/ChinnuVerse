@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServerEnv } from "@/lib/env";
 import { recordProviderEvent } from "@/lib/observability/logger";
 import type {
@@ -19,10 +20,17 @@ import { ProviderCircuitBreaker, type CircuitSnapshot } from "./circuit-breaker"
 import { JSMovieBoxProvider, MovieBoxProvider } from "./moviebox-adapter";
 import { ProviderUpstreamError } from "./http";
 import { deduplicateCards } from "./normalizer";
+import {
+  getOtherProvider,
+  getProviderPrioritySettings,
+  recordProviderProbeResult,
+} from "./priority-settings";
 
 export interface ProviderServiceConfig {
   primary?: MovieProvider;
   fallback?: MovieProvider;
+  providers?: Partial<Record<ProviderKey, MovieProvider>>;
+  priorityResolver?: () => Promise<ProviderKey> | ProviderKey;
   cache?: MetadataTtlCache;
   breakers?: Record<ProviderKey, ProviderCircuitBreaker>;
 }
@@ -43,24 +51,33 @@ function makeRequestId(): string {
 
 export class MovieProviderService {
   private readonly providers: Record<ProviderKey, MovieProvider>;
+  private readonly priorityResolver: () => Promise<ProviderKey> | ProviderKey;
   private readonly cache: MetadataTtlCache;
   private readonly breakers: Record<ProviderKey, ProviderCircuitBreaker>;
   private readonly inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: ProviderServiceConfig = {}) {
-    const env = config.primary && config.fallback ? null : getServerEnv();
+    const needEnv =
+      !(config.providers?.moviebox ?? config.primary) ||
+      !(config.providers?.jsmoviebox ?? config.fallback);
+    const env = needEnv ? getServerEnv() : null;
     this.providers = {
       moviebox:
+        config.providers?.moviebox ??
         config.primary ??
         new MovieBoxProvider(
           env?.MOVIEBOX_API_BASE_URL || "https://movieboxapi.vercel.app"
         ),
       jsmoviebox:
+        config.providers?.jsmoviebox ??
         config.fallback ??
         new JSMovieBoxProvider(
           env?.JSMOVIEBOX_API_BASE_URL || "https://jsmovieboxapi.vercel.app"
         ),
     };
+    this.priorityResolver =
+      config.priorityResolver ??
+      (async () => (await getProviderPrioritySettings()).primaryProvider);
     this.cache = config.cache ?? new MetadataTtlCache(400);
     this.breakers = config.breakers ?? {
       moviebox: new ProviderCircuitBreaker("moviebox", 3, 30_000),
@@ -68,10 +85,18 @@ export class MovieProviderService {
     };
   }
 
-  private getOrder(preferred?: ProviderKey): [ProviderKey, ProviderKey] {
-    return preferred === "jsmoviebox"
-      ? ["jsmoviebox", "moviebox"]
-      : ["moviebox", "jsmoviebox"];
+  private async resolveOrder(
+    preferred?: ProviderKey
+  ): Promise<[ProviderKey, ProviderKey]> {
+    if (preferred) {
+      return [preferred, getOtherProvider(preferred)];
+    }
+    const primary = await this.priorityResolver();
+    return [primary, getOtherProvider(primary)];
+  }
+
+  async getPriorityOrder(): Promise<[ProviderKey, ProviderKey]> {
+    return this.resolveOrder();
   }
 
   private async executeWithFallback<T>(options: {
@@ -84,20 +109,23 @@ export class MovieProviderService {
     attachMeta?: (val: T, provider: ProviderKey, fallbackUsed: boolean) => T;
   }): Promise<T> {
     const requestId = makeRequestId();
+    const order = await this.resolveOrder(options.preferredProvider);
+    const resolvedCacheKey = options.cacheKey
+      ? `${order.join(">")}:${options.cacheKey}`
+      : undefined;
 
-    if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
-      const cached = this.cache.get<T>(options.cacheKey);
+    if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
+      const cached = this.cache.get<T>(resolvedCacheKey);
       if (cached !== null) {
         return cached;
       }
-      const existing = this.inFlight.get(options.cacheKey);
+      const existing = this.inFlight.get(resolvedCacheKey);
       if (existing) {
         return existing as Promise<T>;
       }
     }
 
     const workPromise = (async (): Promise<T> => {
-      const order = this.getOrder(options.preferredProvider);
       const errors: Array<{ provider: ProviderKey; error: string }> = [];
 
       for (let idx = 0; idx < order.length; idx++) {
@@ -166,8 +194,8 @@ export class MovieProviderService {
             ? options.attachMeta(rawResult, key, fallbackUsed)
             : rawResult;
 
-          if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
-            this.cache.set(options.cacheKey, finalResult, options.ttlMs);
+          if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
+            this.cache.set(resolvedCacheKey, finalResult, options.ttlMs);
           }
 
           return finalResult;
@@ -199,12 +227,11 @@ export class MovieProviderService {
       );
     })();
 
-    if (options.cacheKey && options.ttlMs && options.ttlMs > 0) {
-      const key = options.cacheKey;
-      this.inFlight.set(key, workPromise);
+    if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
+      this.inFlight.set(resolvedCacheKey, workPromise);
       const cleanup = () => {
-        if (this.inFlight.get(key) === workPromise) {
-          this.inFlight.delete(key);
+        if (this.inFlight.get(resolvedCacheKey) === workPromise) {
+          this.inFlight.delete(resolvedCacheKey);
         }
       };
       workPromise.then(cleanup, cleanup);
@@ -275,7 +302,8 @@ export class MovieProviderService {
     hasMore: boolean;
   }> {
     const safePage = Math.max(1, page);
-    const cacheKey = `indian-movies:${safePage}:${perPage}`;
+    const order = await this.resolveOrder();
+    const cacheKey = `${order.join(">")}:indian-movies:${safePage}:${perPage}`;
     const cached = this.cache.get<{ items: MovieCard[]; hasMore: boolean }>(
       cacheKey
     );
@@ -483,12 +511,40 @@ export class MovieProviderService {
     });
   }
 
-  async probeProviders(): Promise<Record<ProviderKey, ProviderHealthStatus>> {
-    const [primary, fallback] = await Promise.all([
-      this.providers.moviebox.healthcheck(),
-      this.providers.jsmoviebox.healthcheck(),
+  async probeProvider(
+    key: ProviderKey,
+    adminClient?: SupabaseClient | null
+  ): Promise<ProviderHealthStatus> {
+    const status = await this.providers[key].healthcheck();
+    if (status.healthy) {
+      this.breakers[key].recordSuccess();
+    }
+    recordProviderEvent({
+      requestId: makeRequestId(),
+      provider: key,
+      routeKey: "healthcheck",
+      status: status.healthy ? "success" : "error",
+      statusCode: status.statusCode,
+      latencyMs: status.latencyMs ?? 0,
+      fallbackUsed: false,
+      cacheHit: false,
+      error: status.error,
+    });
+    await recordProviderProbeResult(status, {
+      circuitState: this.breakers[key].snapshot().state,
+      adminClient,
+    });
+    return status;
+  }
+
+  async probeProviders(
+    adminClient?: SupabaseClient | null
+  ): Promise<Record<ProviderKey, ProviderHealthStatus>> {
+    const [moviebox, jsmoviebox] = await Promise.all([
+      this.probeProvider("moviebox", adminClient),
+      this.probeProvider("jsmoviebox", adminClient),
     ]);
-    return { moviebox: primary, jsmoviebox: fallback };
+    return { moviebox, jsmoviebox };
   }
 
   getDiagnostics(): {
