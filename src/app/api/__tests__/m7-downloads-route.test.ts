@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../downloads/prepare/route";
 import * as serviceMod from "@/lib/providers/service";
+import * as priorityMod from "@/lib/providers/priority-settings";
 import type { MediaResolutionBundle, TitleDetails } from "@/types/media";
 
 const MOCK_DETAILS: TitleDetails = {
@@ -127,5 +128,64 @@ describe("POST /api/downloads/prepare", () => {
     expect(body.authorized).toBe(true);
     expect(body.filename).toBe("Titanic_1997_480p.mp4");
     expect(body.deliveryUrl).toContain("name=Titanic_1997_480p");
+  });
+
+  it("enforces configured primary provider (jsmoviebox) with allowFallback=false even if stale provider param is passed", async () => {
+    vi.spyOn(priorityMod, "getProviderPrioritySettings").mockResolvedValue({
+      primaryProvider: "jsmoviebox",
+      secondaryProvider: "moviebox",
+      updatedAt: null,
+      updatedBy: null,
+      source: "default",
+    });
+
+    const jsBundle: MediaResolutionBundle = {
+      ...MOCK_BUNDLE,
+      provider: "jsmoviebox",
+      downloads: [
+        {
+          ...MOCK_BUNDLE.downloads[0]!,
+          url: "https://proxy.fastdevelopers.in/api/proxy-download?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4&name=Movie&quality=480p",
+        },
+      ],
+    };
+
+    const getDetailsSpy = vi
+      .fn()
+      .mockResolvedValue({ ...MOCK_DETAILS, provider: "jsmoviebox" });
+    const getMediaBundleSpy = vi
+      .fn()
+      .mockResolvedValue({ ...jsBundle, fallbackUsed: false });
+
+    vi.spyOn(serviceMod, "getMovieProviderService").mockReturnValue({
+      getDetails: getDetailsSpy,
+      getMediaBundle: getMediaBundleSpy,
+    } as unknown as serviceMod.MovieProviderService);
+
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: "moviebox",
+          subjectId: "5390197429792821032",
+          detailPath: "titanic-m7a9yt0abq6",
+          quality: 480,
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(getDetailsSpy).toHaveBeenCalledWith("5390197429792821032", "jsmoviebox");
+    expect(getMediaBundleSpy).toHaveBeenCalledWith({
+      subjectId: "5390197429792821032",
+      detailPath: "titanic-m7a9yt0abq6",
+      season: 0,
+      episode: 0,
+      preferredProvider: "jsmoviebox",
+      allowFallback: false,
+    });
+    const body = await res.json();
+    expect(body.provider).toBe("jsmoviebox");
+    expect(body.deliveryUrl).toContain("proxy.fastdevelopers.in");
   });
 });

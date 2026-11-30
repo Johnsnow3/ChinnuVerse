@@ -19,6 +19,7 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { DownloadManagerModal } from "@/components/downloads/DownloadManagerModal";
+import { BackButton } from "@/components/navigation/BackButton";
 import { useGuestLibrary } from "@/components/providers/GuestLibraryProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
@@ -158,28 +159,31 @@ export function TitleDetailHero({
         />
 
         <div className="relative z-10 p-5 sm:p-8 md:p-10">
-          {/* Breadcrumb */}
-          <nav
-            aria-label="Breadcrumb"
-            className="mb-6 flex flex-wrap items-center gap-2 text-xs text-muted"
-          >
-            <Link href="/" className="hover:text-warm-white">
-              Home
-            </Link>
-            <span aria-hidden="true">/</span>
-            <Link
-              href={
-                details.mediaType === "series"
-                  ? "/discover?type=series"
-                  : "/discover?type=movie"
-              }
-              className="hover:text-warm-white"
+          {/* Back & Breadcrumb Navigation */}
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <BackButton fallbackHref="/discover" label="Back" />
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
             >
-              {details.mediaType === "series" ? "TV Series" : "Movies"}
-            </Link>
-            <span aria-hidden="true">/</span>
-            <span className="truncate text-warm-white/90">{details.title}</span>
-          </nav>
+              <Link href="/" className="hover:text-warm-white">
+                Home
+              </Link>
+              <span aria-hidden="true">/</span>
+              <Link
+                href={
+                  details.mediaType === "series"
+                    ? "/discover?type=series"
+                    : "/discover?type=movie"
+                }
+                className="hover:text-warm-white"
+              >
+                {details.mediaType === "series" ? "TV Series" : "Movies"}
+              </Link>
+              <span aria-hidden="true">/</span>
+              <span className="truncate text-warm-white/90">{details.title}</span>
+            </nav>
+          </div>
 
           {/* Split Layout */}
           <div className="grid gap-8 md:grid-cols-[230px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)]">

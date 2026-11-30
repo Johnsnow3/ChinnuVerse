@@ -11,7 +11,7 @@ const paramsSchema = z.object({
   offsetMs: z.coerce.number().int().min(-15_000).max(15_000).default(0),
 });
 
-async function fetchAllowlistedSubtitle(
+async function fetchAllowlistedSingle(
   initialUrl: string,
   maxRedirects = 2
 ): Promise<string> {
@@ -24,7 +24,7 @@ async function fetchAllowlistedSubtitle(
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    const timer = setTimeout(() => controller.abort(), 8500);
     try {
       const res = await fetch(check.url.toString(), {
         method: "GET",
@@ -61,6 +61,20 @@ async function fetchAllowlistedSubtitle(
   }
 
   throw new Error("Too many subtitle redirects");
+}
+
+async function fetchAllowlistedSubtitle(initialUrl: string): Promise<string> {
+  try {
+    return await fetchAllowlistedSingle(initialUrl);
+  } catch (outerErr) {
+    // If relay proxy URL wraps an allowlisted direct CDN target (`?url=...`), fall back server-side
+    const parsed = validateAllowedMediaUrl(initialUrl);
+    const nested = parsed.url?.searchParams.get("url");
+    if (nested && nested !== initialUrl && validateAllowedMediaUrl(nested).valid) {
+      return await fetchAllowlistedSingle(nested);
+    }
+    throw outerErr;
+  }
 }
 
 export async function GET(request: NextRequest) {

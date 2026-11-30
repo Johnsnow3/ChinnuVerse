@@ -143,7 +143,7 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
       expect(screen.getByText(/1920×800/)).toBeTruthy();
     });
 
-    const stage = video.parentElement as HTMLDivElement;
+    const stage = video.parentElement?.parentElement as HTMLDivElement;
     expect(stage.style.aspectRatio).toBe("2400 / 1000");
 
     // Emulate portrait video metadata: preserves portrait ratio cleanly without distortion
@@ -187,8 +187,8 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     expect(screen.queryByRole("button", { name: /1080p/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Auto/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /480p/i }));
-    expect(screen.getByText("Quality switched to 480p")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /720p/i }));
+    expect(screen.getByText("Quality switched to 720p")).toBeTruthy();
 
     // Switching stream preserves previous playback timestamp once metadata loads
     defineVideoProp(video, "currentTime", 0);
@@ -365,7 +365,8 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     );
 
     const video = container.querySelector("video") as HTMLVideoElement;
-    expect(video.getAttribute("src")).toContain("url=720");
+    // Defaults to lowest available quality (480p in BUNDLE) instead of 720p
+    expect(video.getAttribute("src")).toContain("url=480");
 
     // Switching to Episode 2 via Next.js SearchParams navigation MUST update <video src>
     rerender(
@@ -395,39 +396,49 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     expect(screen.queryByText("Resume at 2:00?")).toBeNull();
   });
 
-  it("attempts bounded automatic variant & provider fallback on stream error and renders Replay/Fallback UI when exhausted", async () => {
+  it("never automatically switches quality or silently triggers secondary provider during slow startup or stream error, and honors primary-only retry + manual controls", async () => {
+    vi.useFakeTimers();
+
+    const bundleWith360And1080: MediaResolutionBundle = {
+      ...BUNDLE,
+      provider: "jsmoviebox",
+      streams: [
+        {
+          id: "s360",
+          label: "360p",
+          quality: 360,
+          format: "MP4",
+          codec: "h264",
+          url: "https://proxy.fastdevelopers.in/api/proxy?url=360",
+          isAvailable: true,
+        },
+        {
+          id: "s720",
+          label: "720p",
+          quality: 720,
+          format: "MP4",
+          codec: "h264",
+          url: "https://proxy.fastdevelopers.in/api/proxy?url=720",
+          isAvailable: true,
+        },
+      ],
+    };
+
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
-          ...BUNDLE,
-          provider: "jsmoviebox",
-          fallbackUsed: true,
-          streams: [
-            {
-              id: "fb-480",
-              label: "480p",
-              quality: 480,
-              format: "MP4",
-              codec: "h264",
-              url: "https://proxy.fastdevelopers.in/api/proxy?url=fb-480",
-              isAvailable: true,
-            },
-          ],
+          ...bundleWith360And1080,
+          fallbackUsed: false,
         }),
         { status: 200 }
       )
     );
 
-    const singleStreamBundle: MediaResolutionBundle = {
-      ...BUNDLE,
-      streams: [BUNDLE.streams[1]!],
-    };
-
-    const { container, rerender } = render(
+    const { container } = render(
       <ToastProvider>
         <CinemaPlayerShell
-          details={MOVIE_TITLE}
-          initialBundle={singleStreamBundle}
+          details={{ ...MOVIE_TITLE, provider: "jsmoviebox" }}
+          initialBundle={bundleWith360And1080}
           season={0}
           episode={0}
         />
@@ -435,39 +446,106 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     );
 
     const video = container.querySelector("video") as HTMLVideoElement;
-    // Simulating initial 720p failure with no alternate local stream triggers bounded fallback provider once
+    // Starts at lowest available (360p)
+    expect(video.getAttribute("src")).toContain("url=360");
+
+    // Slow startup: loadedmetadata + buffering for 20s must NOT fail or switch quality/provider
+    fireEvent(video, new Event("loadstart"));
+    defineVideoProp(video, "duration", 3200);
+    fireEvent(video, new Event("loadedmetadata"));
+    fireEvent(video, new Event("progress"));
+
+    vi.advanceTimersByTime(20_000);
+    expect(video.getAttribute("src")).toContain("url=360");
+    expect(screen.queryByText("Playback Unavailable")).toBeNull();
+    expect(screen.queryByText("Fallback Active")).toBeNull();
+
+    // Actual `playing` event clears buffering/loading cleanly without changing quality
+    fireEvent(video, new Event("playing"));
+    expect(video.getAttribute("src")).toContain("url=360");
+
+    // Real clickable controls: bottom Play/Pause, Rewind 10s, Forward 10s, Mute, Subtitles anchored menu
+    defineVideoProp(video, "paused", false);
+    defineVideoProp(video, "currentTime", 120);
+    const pauseMock = vi.fn();
+    defineVideoProp(video, "pause", pauseMock);
+    fireEvent.click(screen.getByLabelText("Pause video"));
+    expect(pauseMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByLabelText("Seek forward 10 seconds"));
+    expect(video.currentTime).toBe(130);
+    fireEvent.click(screen.getByLabelText("Seek backward 10 seconds"));
+    expect(video.currentTime).toBe(120);
+
+    fireEvent.click(screen.getByLabelText("Mute"));
+    expect(video.muted).toBe(true);
+
+    // Subtitle menu stays anchored inside menu container cleanly (never fixed bottom-4 footer displacement!)
+    fireEvent.click(screen.getByLabelText("Subtitles menu"));
+    const subMenu = screen.getByRole("menu", { name: "Subtitles options" });
+    expect(subMenu.className).toContain("absolute");
+    expect(subMenu.className).not.toContain("fixed");
+
+    // Hard error MUST keep selected quality (360p) unchanged and NEVER silently call fallback provider
+    defineVideoProp(video, "error", { code: 4 } as MediaError);
     fireEvent(video, new Event("error"));
 
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        expect.stringContaining("/api/media/resolve?provider=jsmoviebox")
-      );
-      expect(screen.getByText("Fallback Active")).toBeTruthy();
-    });
+    vi.useRealTimers();
 
-    // Triggering error on fallback too must stop without infinite retries and show Error overlay
-    fireEvent(video, new Event("error"));
     await waitFor(() => {
       expect(screen.getByText("Playback Unavailable")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
-      expect(
-        screen.getByRole("button", { name: "Try Fallback Provider" })
-      ).toBeTruthy();
+      expect(video.getAttribute("src")).toContain("url=360");
+      expect(screen.queryByText("Fallback Active")).toBeNull();
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    // End of video shows Completed overlay cleanly
-    rerender(
+    // Clicking manual Retry resolves primary cleanly without stale provider override
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.not.stringContaining("provider=moviebox")
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining("/api/media/resolve?subjectId=")
+      );
+    });
+  });
+
+  it("renders Back button using same-site history or detailHref fallback, and hides top nav strip during fullscreen", async () => {
+    const backSpy = vi.fn();
+    Object.defineProperty(window.history, "length", {
+      configurable: true,
+      value: 3,
+    });
+    Object.defineProperty(document, "referrer", {
+      configurable: true,
+      value: `${window.location.origin}/movie/jsmoviebox/5390197429792821032`,
+    });
+    window.history.back = backSpy;
+
+    render(
       <ToastProvider>
         <CinemaPlayerShell
           details={MOVIE_TITLE}
-          initialBundle={{ ...BUNDLE, streams: [] }}
+          initialBundle={BUNDLE}
           season={0}
           episode={0}
-          initialResolveError="Primary empty"
         />
       </ToastProvider>
     );
-    expect(screen.getByText("Playback Unavailable")).toBeTruthy();
+
+    const backLink = screen.getByRole("link", { name: "Back" });
+    expect(backLink.getAttribute("href")).toBe(
+      "/movie/moviebox/5390197429792821032"
+    );
+
+    fireEvent.click(backLink);
+    expect(backSpy).toHaveBeenCalledTimes(1);
+
+    // Entering fullscreen hides page Back link cleanly so player exit fullscreen owns navigation
+    fireEvent.click(screen.getByLabelText("Enter fullscreen"));
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+      expect(screen.getByLabelText("Back from fullscreen")).toBeTruthy();
+    });
   });
 });

@@ -202,7 +202,7 @@ class MovieBoxCompatibleProvider implements MovieProvider {
     });
     const { data } = await fetchValidatedUpstream(url, upstreamMediaSchema, {
       fetchImpl: this.fetchImpl,
-      timeoutMs: Math.max(this.timeoutMs, 10_000),
+      timeoutMs: Math.max(this.timeoutMs, 18_000),
     });
     return normalizeMediaBundle(
       this.key,

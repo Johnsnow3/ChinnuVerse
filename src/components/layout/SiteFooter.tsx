@@ -9,7 +9,7 @@ import { BRAND } from "@/lib/env.public";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-20 border-t border-border bg-charcoal/75">
+    <footer className="mt-8 border-t border-border bg-charcoal/75 md:mt-12">
       <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
         <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
           {/* Brand & Creator */}

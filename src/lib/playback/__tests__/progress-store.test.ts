@@ -46,14 +46,14 @@ describe("M6 playback progress store & helpers", () => {
     expect(getPlaybackProgress("moviebox", "100")).toBeNull();
   });
 
-  it("prefers H.264 variants over HEVC in pickBestInitialVariant", () => {
-    const variants: PlaybackVariant[] = [
+  it("picks lowest available quality (360p -> 480p -> lowest) by default and never silently upgrades unavailable saved quality", () => {
+    const variantsWith360H264: PlaybackVariant[] = [
       {
         id: "1",
         label: "360p",
         quality: 360,
         format: "MP4",
-        codec: "hevc",
+        codec: "h264",
         url: "https://example.com/360.mp4",
         isAvailable: true,
       },
@@ -77,10 +77,23 @@ describe("M6 playback progress store & helpers", () => {
       },
     ];
 
-    // Even when 360p preferred, avoids HEVC when H.264 exists or selects closest H.264
-    expect(pickBestInitialVariant(variants, 360)?.quality).toBe(1080);
-    expect(pickBestInitialVariant(variants, 720)?.quality).toBe(480);
-    expect(pickBestInitialVariant(variants, 1080)?.quality).toBe(1080);
+    // No saved preference -> prefers 360p
+    expect(pickBestInitialVariant(variantsWith360H264, null)?.quality).toBe(360);
+    // Saved 1080p honored when available
+    expect(pickBestInitialVariant(variantsWith360H264, 1080)?.quality).toBe(1080);
+    // Saved 720p unavailable -> chooses lowest available (360p), NEVER silently jumps to 1080p
+    expect(pickBestInitialVariant(variantsWith360H264, 720)?.quality).toBe(360);
+
+    // When 360p is HEVC, prefers lowest H.264 compatible (480p), NOT 1080p
+    const hevc360: PlaybackVariant[] = [
+      { ...variantsWith360H264[0]!, codec: "hevc" },
+      variantsWith360H264[1]!,
+      variantsWith360H264[2]!,
+    ];
+    expect(pickBestInitialVariant(hevc360, null)?.quality).toBe(480);
+    expect(pickBestInitialVariant(hevc360, 720)?.quality).toBe(480);
+    // Explicit 360 saved preference still honors exact variant when selected
+    expect(pickBestInitialVariant(hevc360, 360)?.quality).toBe(360);
   });
 
   it("computes sparse cross-season prev/next episode pointers accurately", () => {

@@ -43,6 +43,7 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
     const bundle = await service.getMediaBundle({
       subjectId: "5390197429792821032",
       detailPath: "titanic-m7a9yt0abq6",
+      allowFallback: true,
     });
 
     expect(bundle.provider).toBe("jsmoviebox");
@@ -295,6 +296,7 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
     const bundle = await service.getMediaBundle({
       subjectId: "5390197429792821032",
       detailPath: "titanic-m7a9yt0abq6",
+      allowFallback: true,
     });
 
     expect(callOrder[0]).toBe("jsmoviebox");
@@ -381,5 +383,134 @@ describe("MovieProviderService fallback, caching, and circuit breaker", () => {
     expect(searchRes.provider).toBe("moviebox");
     expect(searchRes.fallbackUsed).toBe(true);
     expect(searchRes.items).toEqual([]);
+  });
+
+  it("enforces primary-only media resolution by default without silently falling back to secondary", async () => {
+    const jsmovieboxFail = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response("upstream unavailable", { status: 500 }))
+    );
+    const movieboxOk = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(readFixtureText("primary-media-movie.json"), { status: 200 })
+      )
+    );
+
+    const service = new MovieProviderService({
+      providers: {
+        jsmoviebox: new JSMovieBoxProvider("https://jsmoviebox.test", {
+          fetchImpl: jsmovieboxFail,
+        }),
+        moviebox: new MovieBoxProvider("https://moviebox.test", {
+          fetchImpl: movieboxOk,
+        }),
+      },
+      priorityResolver: () => "jsmoviebox",
+      cache: new MetadataTtlCache(),
+    });
+
+    await expect(
+      service.getMediaBundle({
+        subjectId: "5390197429792821032",
+        detailPath: "titanic-m7a9yt0abq6",
+      })
+    ).rejects.toThrow(/Primary provider \(jsmoviebox\) failed/i);
+
+    expect(movieboxOk).not.toHaveBeenCalled();
+  });
+
+  it("prioritizes live trending Indian movies across languages, extracts verified languageLabel, and blocks untagged adult titles", async () => {
+    const mockFetch = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("/api/trending")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "success",
+              data: {
+                subjectList: [
+                  {
+                    subjectId: "tr-india-1",
+                    subjectType: 1,
+                    title: "Anakapalli [Telugu]",
+                    genre: "Action,Drama",
+                    countryName: "India",
+                    releaseDate: "2026-08-07",
+                    imdbRatingValue: "7.8",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "tr-adult-1",
+                    subjectType: 1,
+                    title: "Wife Swap India",
+                    genre: "Drama",
+                    countryName: "India",
+                    releaseDate: "2026-10-01",
+                    hasResource: true,
+                  },
+                ],
+              },
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      if (url.includes("/api/search")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "success",
+              data: {
+                pager: { page: "1", perPage: 20, totalCount: 2, hasMore: false },
+                items: [
+                  {
+                    subjectId: "sr-india-1",
+                    subjectType: 1,
+                    title: "Raayan [Tamil]",
+                    genre: "Action",
+                    countryName: "India",
+                    releaseDate: "2026-09-01",
+                    hasResource: true,
+                  },
+                  {
+                    subjectId: "sr-adult-1",
+                    subjectType: 1,
+                    title: "Horny Neighbor",
+                    genre: "Comedy",
+                    countryName: "India",
+                    releaseDate: "2026-11-01",
+                    hasResource: true,
+                  },
+                ],
+              },
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(
+        new Response(readFixtureText("primary-homepage.json"), { status: 200 })
+      );
+    });
+
+    const service = new MovieProviderService({
+      providers: {
+        jsmoviebox: new JSMovieBoxProvider("https://jsmoviebox.test", {
+          fetchImpl: mockFetch,
+        }),
+        moviebox: new MovieBoxProvider("https://moviebox.test", {
+          fetchImpl: mockFetch,
+        }),
+      },
+      priorityResolver: () => "jsmoviebox",
+      cache: new MetadataTtlCache(),
+    });
+
+    const daily = await service.getDailyTrendingIndianMovies(1, 24);
+    expect(daily.items.map((i) => i.title)).toEqual([
+      "Anakapalli [Telugu]",
+      "Raayan [Tamil]",
+    ]);
+    expect(daily.items[0]?.languageLabel).toBe("Telugu");
+    expect(daily.items[1]?.languageLabel).toBe("Tamil");
   });
 });

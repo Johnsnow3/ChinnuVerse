@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { deduplicateCards } from "@/lib/providers/normalizer";
 import { HeroSpotlight } from "@/components/home/HeroSpotlight";
@@ -18,7 +19,7 @@ export default async function HomePage() {
     await Promise.allSettled([
       service.getHomepage(),
       service.getTrending(0, 18),
-      service.getLatestIndianMovies(1, 18),
+      service.getDailyTrendingIndianMovies(1, 18),
       service.getPopularSearches(),
       getPublishedCollections(),
     ]);
@@ -85,6 +86,35 @@ export default async function HomePage() {
     <div className="mx-auto max-w-[1320px] space-y-10 px-4 py-6 md:space-y-12 md:px-8 md:py-8">
       <HeroSpotlight items={heroItems} />
 
+      {indianMovies.length > 0 ? (
+        <MovieRail
+          title="Trending in India Today"
+          subtitle="Live trending and popular Indian movies across Hindi, Telugu, Tamil, Malayalam & Kannada"
+          items={indianMovies}
+          seeAllHref="/discover?section=Indian+Movies"
+        />
+      ) : (
+        <section
+          aria-label="Trending in India Today"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/80 p-5"
+        >
+          <div>
+            <h2 className="text-lg font-semibold text-warm-white md:text-xl">
+              Trending in India Today
+            </h2>
+            <p className="text-xs text-muted md:text-sm">
+              Daily Indian trending picks are temporarily unavailable from the feed right now.
+            </p>
+          </div>
+          <Link
+            href="/discover?section=Indian+Movies"
+            className="inline-flex items-center rounded-full border border-border bg-midnight px-4 py-1.5 text-xs font-medium text-warm-white transition-colors hover:border-cinema-red/60"
+          >
+            Explore Indian Movies →
+          </Link>
+        </section>
+      )}
+
       <HomeSearchSpotlight popularSearches={popularSearches} />
 
       <PersonalHomeRails />
@@ -96,15 +126,6 @@ export default async function HomePage() {
           items={trendingItems}
           seeAllHref="/discover?view=trending"
           ranked
-        />
-      )}
-
-      {indianMovies.length > 0 && (
-        <MovieRail
-          title="Indian Movies"
-          subtitle="Recent and latest Indian cinema releases"
-          items={indianMovies}
-          seeAllHref="/discover?section=Indian+Movies"
         />
       )}
 

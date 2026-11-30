@@ -79,7 +79,11 @@ export function PosterCard({
           </span>
         ) : (
           <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-warm-white/15 bg-midnight/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warm-white/90 backdrop-blur-sm">
-            {item.mediaType === "series" ? "Series" : "Movie"}
+            {item.languageLabel
+              ? item.languageLabel
+              : item.mediaType === "series"
+                ? "Series"
+                : "Movie"}
           </span>
         )}
 

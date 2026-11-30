@@ -109,11 +109,11 @@ export default async function WatchPage({
         detailPath,
         season,
         episode,
-        preferredProvider: details.provider,
+        allowFallback: false,
       });
     } catch {
       initialResolveError =
-        "Primary and fallback media providers failed to resolve streams right now.";
+        "The primary media provider could not resolve streams right now.";
     }
   } else if (!detailPath) {
     initialResolveError = "Missing detail path identifier for media resolution.";

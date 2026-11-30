@@ -47,6 +47,7 @@ type ModalPhase =
 
 interface PreparedDownloadResponse {
   authorized: boolean;
+  provider?: MovieCard["provider"];
   filename: string;
   qualityLabel: string;
   format: string;
@@ -104,7 +105,6 @@ export function DownloadManagerModal({
     setLoadingVariants(true);
 
     const qs = new URLSearchParams({
-      provider: item.provider,
       subjectId: item.subjectId,
       detailPath: item.detailPath,
       season: String(season),
@@ -177,7 +177,6 @@ export function DownloadManagerModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider: item.provider,
           subjectId: item.subjectId,
           detailPath: item.detailPath,
           season,
@@ -219,8 +218,10 @@ export function DownloadManagerModal({
     const knownSize = prepared.sizeBytes ?? variant.sizeBytes;
     setTotalBytes(knownSize);
 
+    const resolvedProvider = prepared.provider ?? item.provider;
+
     const hist = recordDownloadHistory({
-      provider: item.provider,
+      provider: resolvedProvider,
       subjectId: item.subjectId,
       detailPath: item.detailPath,
       mediaType: item.mediaType,

@@ -61,8 +61,8 @@ export async function POST(request: NextRequest) {
   }
 
   const { subjectId, detailPath, season, episode, quality } = parsed.data;
-  const provider =
-    parsed.data.provider ?? (await getProviderPrioritySettings()).primaryProvider;
+  const activePrimaryProvider = (await getProviderPrioritySettings())
+    .primaryProvider;
 
   const siteCfg = await getPublicSiteConfig();
   if (!siteCfg.featureFlags.downloads_enabled) {
@@ -76,13 +76,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const [details, bundle] = await Promise.all([
-      service.getDetails(subjectId, provider),
+      service.getDetails(subjectId, activePrimaryProvider),
       service.getMediaBundle({
         subjectId,
         detailPath,
         season,
         episode,
-        preferredProvider: provider,
+        preferredProvider: activePrimaryProvider,
+        allowFallback: false,
       }),
     ]);
 

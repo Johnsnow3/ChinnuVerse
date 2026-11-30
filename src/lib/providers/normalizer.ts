@@ -30,10 +30,31 @@ import type { z } from "zod";
 const ADULT_SUGGESTION_RE =
   /\b(porn|xxx|hentai|sex\s+video|hardcore\s+sex|nude|onlyfans)\b/i;
 
+const UNSAFE_TITLE_RE =
+  /\b(porn|xxx|hentai|boobs|nude|naked|bhabhi|horny|perverted|wife\s*swap|pantasya|f\*ck|fuck|incest|erotic|pyasi|kamuk|uncut\s+web)\b/i;
+
+const KNOWN_INDIAN_LANG_RE =
+  /\[(hindi|telugu|tamil|malayalam|kannada|marathi|bengali|punjabi|gujarati)\b[^\]]*\]/i;
+
 const UNSAFE_GENRE_TOKENS = new Set(["adult", "erotic"]);
 
 export function hasUnsafeGenre(genres: string[]): boolean {
   return genres.some((g) => UNSAFE_GENRE_TOKENS.has(g.trim().toLowerCase()));
+}
+
+export function isUnsafeAdultTitle(title?: string | null): boolean {
+  if (!title) return false;
+  return UNSAFE_TITLE_RE.test(title);
+}
+
+export function extractVerifiedLanguageLabel(
+  title?: string | null
+): string | undefined {
+  if (!title) return undefined;
+  const match = title.match(KNOWN_INDIAN_LANG_RE);
+  if (!match?.[1]) return undefined;
+  const token = match[1].trim().toLowerCase();
+  return token.charAt(0).toUpperCase() + token.slice(1);
 }
 
 export function mapMediaType(subjectType?: number): MediaType {
@@ -45,6 +66,7 @@ export function mapMediaType(subjectType?: number): MediaType {
 export function isUnsafeAdultSubject(subject: UpstreamSubject): boolean {
   if (subject.isPornographic) return true;
   if (subject.webHighRisk) return true;
+  if (isUnsafeAdultTitle(subject.title)) return true;
   const genres = (subject.genre || "")
     .split(",")
     .map((g) => g.trim())
@@ -116,6 +138,7 @@ export function normalizeSubjectCard(
       .map((g) => g.trim())
       .filter(Boolean),
     country: subject.countryName || undefined,
+    languageLabel: extractVerifiedLanguageLabel(subject.title),
     mediaType: mapMediaType(subject.subjectType),
     overview: subject.description || undefined,
     hasResource: Boolean(subject.hasResource),
@@ -133,7 +156,10 @@ export function deduplicateCards(
   const seen = new Set<string>();
   const out: MovieCard[] = [];
   for (const card of cards) {
-    if (filterAdult && hasUnsafeGenre(card.genres)) {
+    if (
+      filterAdult &&
+      (hasUnsafeGenre(card.genres) || isUnsafeAdultTitle(card.title))
+    ) {
       continue;
     }
     if (seen.has(card.id)) continue;

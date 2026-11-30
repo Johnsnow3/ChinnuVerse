@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       detailPath: parsed.data.detailPath,
       season: parsed.data.season,
       episode: parsed.data.episode,
-      preferredProvider: parsed.data.provider,
+      allowFallback: false,
     });
 
     return NextResponse.json(bundle, {

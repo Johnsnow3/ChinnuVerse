@@ -24,7 +24,7 @@ export interface PlayerUserPreferences {
 }
 
 export const DEFAULT_USER_PREFERENCES: PlayerUserPreferences = {
-  preferredQuality: 720,
+  preferredQuality: null,
   subtitleLanguage: null,
   subtitleFontSize: "md",
   subtitleBgOpacity: 0.75,
@@ -211,38 +211,75 @@ export function saveUserPreferences(
   return merged;
 }
 
+export function pickLowestAvailableVariant(
+  variants: PlaybackVariant[]
+): PlaybackVariant | null {
+  const available = variants.filter((v) => v.isAvailable && v.url);
+  if (available.length === 0) return null;
+
+  const h264Pool = available.filter(
+    (v) => !v.codec || v.codec.toLowerCase() !== "hevc"
+  );
+  const pool = h264Pool.length > 0 ? h264Pool : available;
+
+  return (
+    pool.find((v) => v.quality === 360) ??
+    pool.find((v) => v.quality === 480) ??
+    [...pool].sort(
+      (a, b) =>
+        (a.quality ?? Number.MAX_SAFE_INTEGER) -
+        (b.quality ?? Number.MAX_SAFE_INTEGER)
+    )[0] ??
+    available[0]!
+  );
+}
+
+export function resolveInitialVariantWithNotice(
+  variants: PlaybackVariant[],
+  preferredQuality: number | null
+): { variant: PlaybackVariant | null; savedUnavailable: boolean } {
+  const available = variants.filter((v) => v.isAvailable && v.url);
+  if (available.length === 0) {
+    return { variant: null, savedUnavailable: false };
+  }
+
+  const h264Pool = available.filter(
+    (v) => !v.codec || v.codec.toLowerCase() !== "hevc"
+  );
+  const pool = h264Pool.length > 0 ? h264Pool : available;
+
+  if (preferredQuality !== null && Number.isFinite(preferredQuality)) {
+    const exactInPool = pool.find((v) => v.quality === preferredQuality);
+    if (exactInPool) {
+      return { variant: exactInPool, savedUnavailable: false };
+    }
+    const exactAny = available.find((v) => v.quality === preferredQuality);
+    if (exactAny) {
+      return { variant: exactAny, savedUnavailable: false };
+    }
+    // Saved quality unavailable on this title: choose lowest available (never silently upgrade)
+    return {
+      variant: pickLowestAvailableVariant(available),
+      savedUnavailable: true,
+    };
+  }
+
+  return {
+    variant: pickLowestAvailableVariant(available),
+    savedUnavailable: false,
+  };
+}
+
 /**
- * Selects the best initial stream variant honoring user's preferred quality
- * while avoiding HEVC when an H.264 stream is available.
+ * Selects initial stream variant: honors explicit saved quality when present,
+ * otherwise starts at lowest available quality (preferring 360p, then 480p).
+ * Never silently upgrades to a higher quality.
  */
 export function pickBestInitialVariant(
   variants: PlaybackVariant[],
   preferredQuality: number | null
 ): PlaybackVariant | null {
-  const available = variants.filter((v) => v.isAvailable && v.url);
-  if (available.length === 0) return null;
-
-  const isH264Compatible = (v: PlaybackVariant) =>
-    !v.codec || v.codec.toLowerCase() !== "hevc";
-
-  const h264Pool = available.filter(isH264Compatible);
-  const pool = h264Pool.length > 0 ? h264Pool : available;
-
-  if (preferredQuality) {
-    const exact = pool.find((v) => v.quality === preferredQuality);
-    if (exact) return exact;
-
-    const lowerOrEqual = pool
-      .filter((v) => (v.quality ?? 0) <= preferredQuality)
-      .sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
-    if (lowerOrEqual[0]) return lowerOrEqual[0];
-  }
-
-  return (
-    pool.find((v) => v.quality === 720) ??
-    pool.sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0))[0] ??
-    available[0]!
-  );
+  return resolveInitialVariantWithNotice(variants, preferredQuality).variant;
 }
 
 export interface EpisodePointer {

@@ -93,7 +93,7 @@ export function MovieRail({
           {seeAllHref && (
             <Link
               href={seeAllHref}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-charcoal px-3.5 py-1.5 text-xs font-medium text-warm-white transition-colors hover:border-cinema-red/60 hover:text-gold"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-charcoal px-3.5 py-1.5 text-xs font-medium text-warm-white transition-colors hover:border-cinema-red/60 hover:text-gold"
             >
               {seeAllLabel}
               <ArrowRight className="h-3.5 w-3.5" />

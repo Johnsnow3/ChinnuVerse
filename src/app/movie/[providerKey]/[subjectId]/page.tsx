@@ -79,7 +79,7 @@ export default async function MovieDetailPage({
           detailPath: details.detailPath,
           season: 0,
           episode: 0,
-          preferredProvider: details.provider,
+          allowFallback: false,
         })
       : Promise.resolve(null),
   ]);

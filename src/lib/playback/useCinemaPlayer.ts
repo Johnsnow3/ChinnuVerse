@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   COMPLETION_THRESHOLD,
+  DEFAULT_USER_PREFERENCES,
   getAdjacentEpisodes,
   getPlaybackProgress,
   getUserPreferences,
-  pickBestInitialVariant,
   resetPlaybackProgress,
+  resolveInitialVariantWithNotice,
   savePlaybackProgress,
   saveUserPreferences,
   type PlayerUserPreferences,
@@ -20,7 +21,6 @@ import {
   exitDocumentFullscreen,
   getVendorFullscreenElement,
   lockLandscapeOrientationIfSupported,
-  pickAlternateRecoverableVariant,
   readBufferedAhead,
   requestElementFullscreen,
   safePlayVideo,
@@ -42,6 +42,21 @@ import type {
 
 export type ActivePlayerMenu = "none" | "quality" | "subtitles" | "speed";
 
+export type StreamStage =
+  | "resolving"
+  | "url_assigned"
+  | "loading_metadata"
+  | "buffering"
+  | "playing"
+  | "paused"
+  | "ended"
+  | "error";
+
+export const MEDIA_STARTUP_GRACE_MS = 35_000;
+export const MEDIA_PROGRESS_EXTENSION_MS = 15_000;
+export const MAX_STARTUP_RETRIES_PER_ATTEMPT = 1;
+export const STARTUP_RETRY_BACKOFF_MS = 2_000;
+
 export interface UseCinemaPlayerParams {
   details: TitleDetails;
   initialBundle: MediaResolutionBundle | null;
@@ -50,6 +65,7 @@ export interface UseCinemaPlayerParams {
   episode: number;
   initialQualityParam?: number | null;
   initialResolveError?: string | null;
+  startupGraceMs?: number;
 }
 
 export function useCinemaPlayer({
@@ -60,6 +76,7 @@ export function useCinemaPlayer({
   episode,
   initialQualityParam = null,
   initialResolveError = null,
+  startupGraceMs = MEDIA_STARTUP_GRACE_MS,
 }: UseCinemaPlayerParams) {
   const router = useRouter();
   const { toast } = useToast();
@@ -69,10 +86,17 @@ export function useCinemaPlayer({
 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startupWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const lastSavedSecRef = useRef<number>(0);
-  const triedUrlsRef = useRef<Set<string>>(new Set());
-  const autoProviderFallbackTriedRef = useRef<boolean>(false);
   const resolveSeqRef = useRef<number>(0);
+  const resolvingRef = useRef<boolean>(false);
+  const hasPlaybackStartedRef = useRef<boolean>(false);
+  const startupRetriesRef = useRef<number>(0);
+  const lastMediaProgressAtRef = useRef<number>(0);
+  const startupExtendedRef = useRef<boolean>(false);
+
   const pendingSeekRestoreRef = useRef<{
     time: number;
     autoPlay: boolean;
@@ -84,14 +108,9 @@ export function useCinemaPlayer({
   const episodeKey = `${details.provider}:${details.subjectId}:s${season}:e${episode}`;
   const lastEpisodeKeyRef = useRef<string>(episodeKey);
 
-  // User preferences
+  // User preferences (starts null = lowest available until user explicitly picks a quality)
   const [prefs, setPrefs] = useState<PlayerUserPreferences>(() => ({
-    preferredQuality: 720,
-    subtitleLanguage: null,
-    subtitleFontSize: "md",
-    subtitleBgOpacity: 0.75,
-    autoplayNext: false,
-    playbackSpeed: 1,
+    ...DEFAULT_USER_PREFERENCES,
   }));
 
   // Media bundle & resolved streams
@@ -104,19 +123,32 @@ export function useCinemaPlayer({
   );
   const [fallbackUsed, setFallbackUsed] = useState(initialFallbackUsed);
   const [switchingStatus, setSwitchingStatus] = useState<string | null>(null);
+  const [qualityNotice, setQualityNotice] = useState<string | null>(null);
+
+  const initialPick = useMemo(
+    () =>
+      initialBundle
+        ? resolveInitialVariantWithNotice(
+            initialBundle.streams,
+            initialQualityParam ?? null
+          )
+        : { variant: null, savedUnavailable: false },
+    // Initial SSR hydration snapshot only; client preferences hydrate right after
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const [selectedVariant, setSelectedVariant] =
-    useState<PlaybackVariant | null>(() => {
-      if (!initialBundle) return null;
-      return pickBestInitialVariant(
-        initialBundle.streams,
-        initialQualityParam ?? 720
-      );
-    });
+    useState<PlaybackVariant | null>(initialPick.variant);
 
-  // Playback runtime state synchronized with <video>
+  // Explicit stage-aware playback runtime state synchronized with <video>
+  const [streamStage, setStreamStage] = useState<StreamStage>(() => {
+    if (initialResolveError) return "error";
+    if (initialPick.variant) return "url_assigned";
+    return "error";
+  });
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(
-    Boolean(initialBundle?.streams?.length)
+    Boolean(initialPick.variant)
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -160,6 +192,7 @@ export function useCinemaPlayer({
   const [subError, setSubError] = useState<string | null>(null);
   const [subLoading, setSubLoading] = useState(false);
   const [subOffsetMs, setSubOffsetMs] = useState(0);
+  const [subRetryNonce, setSubRetryNonce] = useState(0);
 
   const detailPath = details.detailPath || bundle?.detailPath || "";
   const isSeries = details.mediaType === "series";
@@ -180,6 +213,17 @@ export function useCinemaPlayer({
     [videoDimensions]
   );
 
+  const clearStartupTimers = useCallback(() => {
+    if (startupWatchdogRef.current) {
+      clearTimeout(startupWatchdogRef.current);
+      startupWatchdogRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
   // Hydrate client preferences & PiP availability once
   useEffect(() => {
     const storedPrefs = getUserPreferences();
@@ -188,28 +232,41 @@ export function useCinemaPlayer({
     setPipSupported(
       typeof document !== "undefined" && Boolean(document.pictureInPictureEnabled)
     );
-    if (initialBundle && !initialQualityParam && storedPrefs.preferredQuality) {
-      const preferredPick = pickBestInitialVariant(
+
+    if (initialBundle) {
+      const targetPref = initialQualityParam ?? storedPrefs.preferredQuality;
+      const { variant, savedUnavailable } = resolveInitialVariantWithNotice(
         initialBundle.streams,
-        storedPrefs.preferredQuality
+        targetPref
       );
-      if (preferredPick) {
-        setSelectedVariant(preferredPick);
+      if (variant) {
+        setSelectedVariant(variant);
+      }
+      if (savedUnavailable && targetPref) {
+        setQualityNotice(
+          `${targetPref}p is unavailable for this title — playing lowest available (${variant?.label ?? "Standard"}).`
+        );
+      } else {
+        setQualityNotice(null);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Reset playback state cleanly whenever navigating to a different episode/title or receiving new initialBundle
+  // Reset playback state cleanly when navigating to a different episode/title
   useEffect(() => {
     const storedPrefs = getUserPreferences();
     const isEpisodeSwitch = lastEpisodeKeyRef.current !== episodeKey;
     lastEpisodeKeyRef.current = episodeKey;
 
     if (isEpisodeSwitch) {
+      clearStartupTimers();
       resolveSeqRef.current += 1;
-      triedUrlsRef.current = new Set();
-      autoProviderFallbackTriedRef.current = false;
+      resolvingRef.current = false;
+      hasPlaybackStartedRef.current = false;
+      startupRetriesRef.current = 0;
+      startupExtendedRef.current = false;
+      lastMediaProgressAtRef.current = Date.now();
       pendingSeekRestoreRef.current = null;
       lastSavedSecRef.current = 0;
 
@@ -234,14 +291,21 @@ export function useCinemaPlayer({
       setSubCues([]);
       setSubError(null);
 
-      const picked = initialBundle
-        ? pickBestInitialVariant(
-            initialBundle.streams,
-            initialQualityParam ?? storedPrefs.preferredQuality
-          )
-        : null;
-      setSelectedVariant(picked);
-      setIsInitialLoading(Boolean(picked));
+      const targetPref = initialQualityParam ?? storedPrefs.preferredQuality;
+      const { variant, savedUnavailable } = initialBundle
+        ? resolveInitialVariantWithNotice(initialBundle.streams, targetPref)
+        : { variant: null, savedUnavailable: false };
+
+      setSelectedVariant(variant);
+      setQualityNotice(
+        savedUnavailable && targetPref && variant
+          ? `${targetPref}p unavailable — playing ${variant.label}.`
+          : null
+      );
+      setIsInitialLoading(Boolean(variant));
+      setStreamStage(
+        initialResolveError ? "error" : variant ? "url_assigned" : "error"
+      );
     }
 
     const saved = getPlaybackProgress(
@@ -265,6 +329,7 @@ export function useCinemaPlayer({
     initialFallbackUsed,
     initialQualityParam,
     initialResolveError,
+    clearStartupTimers,
   ]);
 
   // Restore preferred subtitle language when captions list arrives
@@ -280,7 +345,7 @@ export function useCinemaPlayer({
     }
   }, [bundle, prefs.subtitleLanguage]);
 
-  // Fetch & parse WebVTT cues whenever selectedTrack or subOffsetMs changes
+  // Fetch & parse WebVTT cues whenever selectedTrack, subOffsetMs, or manual retry changes
   useEffect(() => {
     if (!selectedTrack) {
       setSubCues([]);
@@ -305,6 +370,7 @@ export function useCinemaPlayer({
       .then((vttText) => {
         if (controller.signal.aborted) return;
         setSubCues(parseVttCues(vttText));
+        setSubError(null);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
@@ -316,7 +382,7 @@ export function useCinemaPlayer({
       });
 
     return () => controller.abort();
-  }, [selectedTrack, subOffsetMs]);
+  }, [selectedTrack, subOffsetMs, subRetryNonce]);
 
   const activeSubtitleText = useMemo(
     () => (selectedTrack ? getActiveCueText(subCues, currentTime) : ""),
@@ -342,25 +408,33 @@ export function useCinemaPlayer({
     [details, season, episode, currentTime, duration]
   );
 
+  /**
+   * Re-resolves fresh stream URLs from the Admin-configured Primary provider ONLY,
+   * preserving the exact currently selected quality (never auto-switching quality).
+   */
   const reResolveMedia = useCallback(
-    async (forceFallbackProvider = false) => {
+    async (preserveManualSelection = true) => {
+      if (resolvingRef.current) return;
+      resolvingRef.current = true;
+      clearStartupTimers();
+
       const seq = ++resolveSeqRef.current;
+      hasPlaybackStartedRef.current = false;
+      startupRetriesRef.current = 0;
+      startupExtendedRef.current = false;
+
+      const intendedQuality = preserveManualSelection
+        ? (selectedVariant?.quality ?? prefs.preferredQuality)
+        : prefs.preferredQuality;
+
       setResolving(true);
+      setStreamStage("resolving");
       setResolveError(null);
       setPlaybackError(null);
-      if (forceFallbackProvider) {
-        setSwitchingStatus("Switching source provider...");
-      }
-
-      const nextProvider = forceFallbackProvider
-        ? details.provider === "moviebox"
-          ? "jsmoviebox"
-          : "moviebox"
-        : details.provider;
+      setSwitchingStatus("Refreshing stream URL from primary provider...");
 
       try {
         const qs = new URLSearchParams({
-          provider: nextProvider,
           subjectId: details.subjectId,
           detailPath,
           season: String(season),
@@ -375,38 +449,66 @@ export function useCinemaPlayer({
         if (seq !== resolveSeqRef.current) return;
 
         setBundle(nextBundle);
-        setFallbackUsed(
-          Boolean(nextBundle.fallbackUsed || forceFallbackProvider)
-        );
-        const picked = pickBestInitialVariant(
+        setFallbackUsed(Boolean(nextBundle.fallbackUsed));
+        const { variant, savedUnavailable } = resolveInitialVariantWithNotice(
           nextBundle.streams,
-          prefs.preferredQuality
+          intendedQuality
         );
-        setSelectedVariant(picked);
-        if (!picked) {
+        setSelectedVariant(variant);
+        setQualityNotice(
+          savedUnavailable && intendedQuality && variant
+            ? `${intendedQuality}p unavailable — playing ${variant.label}.`
+            : null
+        );
+        if (!variant) {
           setSwitchingStatus(null);
+          setStreamStage("error");
           setResolveError(
-            "No playable stream variants were returned for this title."
+            "No playable stream variants were returned by the primary provider."
           );
+        } else {
+          setStreamStage("url_assigned");
+          setIsInitialLoading(true);
         }
       } catch {
         if (seq !== resolveSeqRef.current) return;
         setSwitchingStatus(null);
-        setResolveError("Unable to resolve playback stream. Please try again.");
+        setStreamStage("error");
+        setResolveError(
+          "Unable to resolve stream from primary provider. Please retry."
+        );
       } finally {
+        resolvingRef.current = false;
         if (seq === resolveSeqRef.current) {
           setResolving(false);
         }
       }
     },
-    [detailPath, details.provider, details.subjectId, episode, prefs.preferredQuality, season]
+    [
+      clearStartupTimers,
+      detailPath,
+      details.subjectId,
+      episode,
+      prefs.preferredQuality,
+      season,
+      selectedVariant?.quality,
+    ]
   );
 
+  /**
+   * Explicit user quality switch ONLY. Saves user preference cleanly and locks intent.
+   */
   const switchQuality = useCallback(
     (variant: PlaybackVariant) => {
       const el = videoElRef.current;
       const savedTime = el?.currentTime || currentTime;
       const wasPlaying = el ? !el.paused : isPlaying;
+
+      clearStartupTimers();
+      hasPlaybackStartedRef.current = false;
+      startupRetriesRef.current = 0;
+      startupExtendedRef.current = false;
+      lastMediaProgressAtRef.current = Date.now();
 
       if (el && savedTime > 0 && variant.url !== selectedVariant?.url) {
         pendingSeekRestoreRef.current = {
@@ -416,10 +518,15 @@ export function useCinemaPlayer({
         };
       }
 
+      setPlaybackError(null);
+      setResolveError(null);
+      setQualityNotice(null);
       setSwitchingStatus(`Switching to ${variant.label}...`);
       setSelectedVariant(variant);
+      setStreamStage("url_assigned");
       setActiveMenu("none");
       setIsInitialLoading(true);
+
       if (variant.quality) {
         setPrefs(saveUserPreferences({ preferredQuality: variant.quality }));
       }
@@ -427,15 +534,15 @@ export function useCinemaPlayer({
         title: `Quality switched to ${variant.label}`,
         description:
           variant.codec?.toLowerCase() === "hevc"
-            ? "HEVC codec — switch to H.264 if unsupported"
+            ? "HEVC stream — choose an H.264 option if your browser cannot decode it"
             : undefined,
         tone: "info",
       });
     },
-    [currentTime, isPlaying, selectedVariant?.url, toast]
+    [clearStartupTimers, currentTime, isPlaying, selectedVariant?.url, toast]
   );
 
-  // Latest-state ref so HTML5 media event listeners never capture stale closures
+  // Latest-state ref so HTML5 media & timer callbacks never capture stale closures
   const latestRef = useRef({
     details,
     season,
@@ -449,9 +556,13 @@ export function useCinemaPlayer({
     detailPath,
     duration,
     currentTime,
+    resumePromptSec,
+    streamStage,
     persistCurrentProgress,
     reResolveMedia,
     isSeries,
+    startupGraceMs,
+    clearStartupTimers,
   });
   latestRef.current = {
     details,
@@ -466,10 +577,104 @@ export function useCinemaPlayer({
     detailPath,
     duration,
     currentTime,
+    resumePromptSec,
+    streamStage,
     persistCurrentProgress,
     reResolveMedia,
     isSeries,
+    startupGraceMs,
+    clearStartupTimers,
   };
+
+  /**
+   * Starts or resets the generous media-startup watchdog cleanly without interrupting
+   * an active stream, and retries ONLY at the exact same quality once before failing.
+   */
+  const armStartupWatchdog = useCallback(() => {
+    clearStartupTimers();
+    const variant = latestRef.current.selectedVariant;
+    if (
+      !variant?.url ||
+      hasPlaybackStartedRef.current ||
+      latestRef.current.resumePromptSec !== null ||
+      latestRef.current.streamStage === "error"
+    ) {
+      return;
+    }
+
+    const activeSeq = resolveSeqRef.current;
+    const activeUrl = variant.url;
+    const checkTimeout = () => {
+      if (
+        resolveSeqRef.current !== activeSeq ||
+        hasPlaybackStartedRef.current ||
+        latestRef.current.selectedVariant?.url !== activeUrl ||
+        latestRef.current.resumePromptSec !== null
+      ) {
+        return;
+      }
+
+      // If bytes/metadata progressed recently, grant one extension gracefully
+      const sinceProgress = Date.now() - lastMediaProgressAtRef.current;
+      if (sinceProgress < MEDIA_PROGRESS_EXTENSION_MS && !startupExtendedRef.current) {
+        startupExtendedRef.current = true;
+        setSwitchingStatus("Slow stream host — still buffering...");
+        startupWatchdogRef.current = setTimeout(
+          checkTimeout,
+          MEDIA_PROGRESS_EXTENSION_MS
+        );
+        return;
+      }
+
+      // Same-quality bounded retry (1 attempt with backoff), NEVER auto-switching quality or provider
+      if (startupRetriesRef.current < MAX_STARTUP_RETRIES_PER_ATTEMPT) {
+        startupRetriesRef.current += 1;
+        setSwitchingStatus(
+          `Stream taking longer to respond (${variant.label}) — retrying...`
+        );
+        retryTimerRef.current = setTimeout(() => {
+          if (
+            resolveSeqRef.current !== activeSeq ||
+            hasPlaybackStartedRef.current ||
+            latestRef.current.selectedVariant?.url !== activeUrl
+          ) {
+            return;
+          }
+          const el = videoElRef.current;
+          if (!el) return;
+          lastMediaProgressAtRef.current = Date.now();
+          try {
+            el.src = activeUrl;
+            el.load();
+            safePlayVideo(el);
+          } catch {
+            // Ignore stub load errors
+          }
+          startupWatchdogRef.current = setTimeout(
+            checkTimeout,
+            latestRef.current.startupGraceMs
+          );
+        }, STARTUP_RETRY_BACKOFF_MS);
+        return;
+      }
+
+      // Genuine startup timeout exhausted
+      setIsInitialLoading(false);
+      setIsBuffering(false);
+      setSwitchingStatus(null);
+      setStreamStage("error");
+      const activeProvider =
+        latestRef.current.bundle?.provider ?? latestRef.current.details.provider;
+      setPlaybackError(
+        `Stream startup timed out from ${activeProvider} at ${variant.label}. Check your connection and press Retry, or pick another quality manually.`
+      );
+    };
+
+    startupWatchdogRef.current = setTimeout(
+      checkTimeout,
+      latestRef.current.startupGraceMs
+    );
+  }, [clearStartupTimers]);
 
   // Attach synchronized native HTMLMediaElement listeners
   useEffect(() => {
@@ -501,7 +706,9 @@ export function useCinemaPlayer({
       }
       const dur = Number.isFinite(el.duration) ? el.duration : 0;
       const safeTime =
-        dur > 0 ? Math.min(Math.max(0, pending.time), Math.max(0, dur - 0.25)) : pending.time;
+        dur > 0
+          ? Math.min(Math.max(0, pending.time), Math.max(0, dur - 0.25))
+          : pending.time;
       if (safeTime > 0 && Number.isFinite(safeTime)) {
         try {
           el.currentTime = safeTime;
@@ -517,13 +724,19 @@ export function useCinemaPlayer({
     };
 
     const onLoadStart = () => {
+      lastMediaProgressAtRef.current = Date.now();
+      setStreamStage("loading_metadata");
       setIsInitialLoading(true);
     };
 
     const onLoadedMetadata = () => {
+      lastMediaProgressAtRef.current = Date.now();
       syncDurationAndDimensions();
       el.playbackRate = latestRef.current.playbackSpeed;
       applyPendingRestoreIfReady();
+      if (!hasPlaybackStartedRef.current) {
+        setStreamStage("buffering");
+      }
     };
 
     const onDurationChange = () => {
@@ -531,17 +744,23 @@ export function useCinemaPlayer({
     };
 
     const onLoadedData = () => {
+      lastMediaProgressAtRef.current = Date.now();
       syncDurationAndDimensions();
-      setIsInitialLoading(false);
-      setSwitchingStatus(null);
       applyPendingRestoreIfReady();
+      if (!hasPlaybackStartedRef.current) {
+        setStreamStage("buffering");
+      }
     };
 
     const onCanPlay = () => {
+      lastMediaProgressAtRef.current = Date.now();
       syncDurationAndDimensions();
-      setIsInitialLoading(false);
       setIsBuffering(false);
-      setSwitchingStatus(null);
+      // Do NOT treat canplay alone as playback started; `playing` confirms playback.
+      if (!hasPlaybackStartedRef.current) {
+        setIsInitialLoading(false);
+        setSwitchingStatus(null);
+      }
       applyPendingRestoreIfReady();
     };
 
@@ -550,19 +769,20 @@ export function useCinemaPlayer({
     };
 
     const onProgress = () => {
+      lastMediaProgressAtRef.current = Date.now();
       setBufferedTime(readBufferedAhead(el));
     };
 
     const onPlay = () => {
-      setIsPlaying(true);
-      setIsEnded(false);
-      setIsInitialLoading(false);
       setPlaybackError(null);
-      setSwitchingStatus(null);
+      setIsEnded(false);
     };
 
     const onPlaying = () => {
+      hasPlaybackStartedRef.current = true;
+      latestRef.current.clearStartupTimers();
       syncDurationAndDimensions();
+      setStreamStage("playing");
       setIsPlaying(true);
       setIsBuffering(false);
       setIsSeeking(false);
@@ -574,11 +794,23 @@ export function useCinemaPlayer({
     const onPause = () => {
       setIsPlaying(false);
       setIsBuffering(false);
+      if (hasPlaybackStartedRef.current) {
+        setStreamStage("paused");
+      }
       latestRef.current.persistCurrentProgress();
     };
 
     const onWaiting = () => {
       setIsBuffering(true);
+      setStreamStage((prev) => (prev === "error" ? prev : "buffering"));
+    };
+
+    const onStalled = () => {
+      setStreamStage((prev) =>
+        prev === "playing" || prev === "buffering" || prev === "loading_metadata"
+          ? "buffering"
+          : prev
+      );
     };
 
     const onSeeking = () => {
@@ -592,6 +824,7 @@ export function useCinemaPlayer({
     };
 
     const onTimeUpdate = () => {
+      lastMediaProgressAtRef.current = Date.now();
       const ct = Number.isFinite(el.currentTime) ? el.currentTime : 0;
       setCurrentTime(ct);
       syncDurationAndDimensions();
@@ -622,6 +855,8 @@ export function useCinemaPlayer({
         Number.isFinite(el.duration) && el.duration > 0
           ? el.duration
           : latestRef.current.duration;
+      latestRef.current.clearStartupTimers();
+      setStreamStage("ended");
       setIsPlaying(false);
       setIsBuffering(false);
       setIsEnded(true);
@@ -641,55 +876,70 @@ export function useCinemaPlayer({
       const currentVariant = latestRef.current.selectedVariant;
       if (!currentVariant || !el.getAttribute("src")) return;
 
+      latestRef.current.clearStartupTimers();
       setIsBuffering(false);
       setIsInitialLoading(false);
       setIsSeeking(false);
       setIsPlaying(false);
 
-      triedUrlsRef.current.add(currentVariant.url);
+      const code = el.error?.code;
+      const isFormatUnsupported = code === 4;
 
-      // Preserve position before attempting bounded automatic recovery
-      const savedPos = el.currentTime || latestRef.current.currentTime;
-      const altVariant = pickAlternateRecoverableVariant(
-        latestRef.current.bundle?.streams ?? [],
-        currentVariant,
-        triedUrlsRef.current
-      );
-
-      if (altVariant) {
-        if (savedPos > 0) {
-          pendingSeekRestoreRef.current = {
-            time: savedPos,
-            autoPlay: true,
-            targetUrl: altVariant.url,
-          };
-        }
-        setSwitchingStatus(`Switching to ${altVariant.label}...`);
-        setSelectedVariant(altVariant);
-        return;
-      }
-
+      // Retryable error ONLY at exact same quality (NEVER auto-switch quality or provider)
       if (
-        !autoProviderFallbackTriedRef.current &&
-        !latestRef.current.fallbackUsed &&
-        latestRef.current.detailPath
+        !isFormatUnsupported &&
+        startupRetriesRef.current < MAX_STARTUP_RETRIES_PER_ATTEMPT
       ) {
-        autoProviderFallbackTriedRef.current = true;
-        void latestRef.current.reResolveMedia(true);
+        const activeSeq = resolveSeqRef.current;
+        const activeUrl = currentVariant.url;
+        const resumeAt = el.currentTime || latestRef.current.currentTime;
+        startupRetriesRef.current += 1;
+        setStreamStage("buffering");
+        setIsInitialLoading(true);
+        setSwitchingStatus(
+          `Connection interrupted at ${currentVariant.label} — retrying same quality...`
+        );
+
+        retryTimerRef.current = setTimeout(() => {
+          if (
+            resolveSeqRef.current !== activeSeq ||
+            latestRef.current.selectedVariant?.url !== activeUrl
+          ) {
+            return;
+          }
+          if (resumeAt > 0) {
+            pendingSeekRestoreRef.current = {
+              time: resumeAt,
+              autoPlay: true,
+              targetUrl: activeUrl,
+            };
+          }
+          lastMediaProgressAtRef.current = Date.now();
+          try {
+            el.src = activeUrl;
+            el.load();
+            safePlayVideo(el);
+          } catch {
+            // Ignore in test stubs
+          }
+        }, STARTUP_RETRY_BACKOFF_MS);
         return;
       }
 
       setSwitchingStatus(null);
-      const code = el.error?.code;
-      if (code === 4) {
+      setStreamStage("error");
+      const activeProvider =
+        latestRef.current.bundle?.provider ?? latestRef.current.details.provider;
+
+      if (isFormatUnsupported) {
         setPlaybackError(
           currentVariant.codec?.toLowerCase() === "hevc"
-            ? "This quality uses HEVC encoding, which is unsupported in this browser. Switch to an H.264 stream (480p/720p/1080p)."
-            : "Media format or source URL is unsupported or expired."
+            ? `${currentVariant.label} uses HEVC encoding, which is unsupported in this browser. Select an H.264 quality manually or retry.`
+            : `Stream format or signed URL at ${currentVariant.label} (${activeProvider}) failed to load. Press Retry or choose another quality manually.`
         );
       } else {
         setPlaybackError(
-          "Stream playback failed. Retry, switch quality, or try the fallback provider."
+          `Playback failed on ${activeProvider} at ${currentVariant.label}. Press Retry or select another quality manually.`
         );
       }
     };
@@ -705,6 +955,7 @@ export function useCinemaPlayer({
     el.addEventListener("playing", onPlaying);
     el.addEventListener("pause", onPause);
     el.addEventListener("waiting", onWaiting);
+    el.addEventListener("stalled", onStalled);
     el.addEventListener("seeking", onSeeking);
     el.addEventListener("seeked", onSeeked);
     el.addEventListener("timeupdate", onTimeUpdate);
@@ -724,6 +975,7 @@ export function useCinemaPlayer({
     window.addEventListener("beforeunload", onPageHide);
 
     return () => {
+      latestRef.current.clearStartupTimers();
       latestRef.current.persistCurrentProgress();
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", onPageHide);
@@ -738,6 +990,7 @@ export function useCinemaPlayer({
       el.removeEventListener("playing", onPlaying);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("waiting", onWaiting);
+      el.removeEventListener("stalled", onStalled);
       el.removeEventListener("seeking", onSeeking);
       el.removeEventListener("seeked", onSeeked);
       el.removeEventListener("timeupdate", onTimeUpdate);
@@ -748,12 +1001,13 @@ export function useCinemaPlayer({
     };
   }, []);
 
-  // Update <video> src whenever selectedVariant changes
+  // Update <video> src whenever selectedVariant changes and arm startup watchdog
   useEffect(() => {
     const el = videoElRef.current;
     if (!el) return;
 
     if (!selectedVariant?.url) {
+      clearStartupTimers();
       if (el.hasAttribute("src")) {
         el.removeAttribute("src");
         try {
@@ -769,6 +1023,10 @@ export function useCinemaPlayer({
     setPlaybackError(null);
     setIsEnded(false);
     setIsInitialLoading(true);
+    setStreamStage("url_assigned");
+    lastMediaProgressAtRef.current = Date.now();
+    startupExtendedRef.current = false;
+
     if (el.getAttribute("src") !== selectedVariant.url) {
       el.src = selectedVariant.url;
       try {
@@ -777,7 +1035,9 @@ export function useCinemaPlayer({
         // Ignore in test environments
       }
     }
-  }, [selectedVariant]);
+
+    armStartupWatchdog();
+  }, [selectedVariant, armStartupWatchdog, clearStartupTimers]);
 
   // Keep playbackRate in sync if preferences hydrate after metadata
   useEffect(() => {
@@ -850,6 +1110,20 @@ export function useCinemaPlayer({
     };
   }, [scheduleAutoHide]);
 
+  // Dismiss open player menu when clicking/tapping outside the player menu trigger/panel
+  useEffect(() => {
+    if (activeMenu === "none") return;
+    const onOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-player-menu-root='true']")) return;
+      setActiveMenu("none");
+    };
+    document.addEventListener("pointerdown", onOutsidePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", onOutsidePointerDown);
+    };
+  }, [activeMenu]);
+
   const triggerSeekFeedback = useCallback(
     (dir: "back" | "forward", amount = 10) => {
       if (seekFeedbackTimerRef.current) {
@@ -868,8 +1142,9 @@ export function useCinemaPlayer({
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       if (seekFeedbackTimerRef.current) clearTimeout(seekFeedbackTimerRef.current);
+      clearStartupTimers();
     };
-  }, []);
+  }, [clearStartupTimers]);
 
   // Track native fullscreen changes across browsers
   useEffect(() => {
@@ -949,13 +1224,16 @@ export function useCinemaPlayer({
     const el = videoElRef.current;
     if (!el || !selectedVariant) return;
     setResumePromptSec(null);
+    setPlaybackError(null);
     if (el.paused) {
+      lastMediaProgressAtRef.current = Date.now();
+      armStartupWatchdog();
       safePlayVideo(el);
     } else {
       el.pause();
     }
     scheduleAutoHide();
-  }, [selectedVariant, scheduleAutoHide]);
+  }, [armStartupWatchdog, selectedVariant, scheduleAutoHide]);
 
   const seekTo = useCallback(
     (nextTime: number) => {
@@ -1050,7 +1328,6 @@ export function useCinemaPlayer({
     if (enteredNative) {
       setNativeFullscreen(true);
     } else {
-      // Fallback immersive cinema mode when native Fullscreen API is unsupported/denied (e.g. iOS Safari)
       setFallbackFullscreen(true);
     }
 
@@ -1085,7 +1362,7 @@ export function useCinemaPlayer({
     }
   }, [toast]);
 
-  // Keyboard Shortcuts
+  // Keyboard Shortcuts (ignored inside form inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1095,7 +1372,6 @@ export function useCinemaPlayer({
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
-      // Allow seeking via keyboard on range slider only for non-navigation keys
       if (inInput) return;
 
       const key = e.key.toLowerCase();
@@ -1172,20 +1448,43 @@ export function useCinemaPlayer({
   const resumePlayback = useCallback(() => {
     if (resumePromptSec === null) return;
     const el = videoElRef.current;
-    if (el) el.currentTime = resumePromptSec;
+    if (el) {
+      try {
+        el.currentTime = resumePromptSec;
+      } catch {
+        // Defer seek restore if metadata hasn't finished loading yet
+        if (selectedVariant?.url) {
+          pendingSeekRestoreRef.current = {
+            time: resumePromptSec,
+            autoPlay: true,
+            targetUrl: selectedVariant.url,
+          };
+        }
+      }
+    }
     setCurrentTime(resumePromptSec);
     setResumePromptSec(null);
+    lastMediaProgressAtRef.current = Date.now();
+    armStartupWatchdog();
     safePlayVideo(el);
-  }, [resumePromptSec]);
+  }, [armStartupWatchdog, resumePromptSec, selectedVariant?.url]);
 
   const startOverPlayback = useCallback(() => {
     const el = videoElRef.current;
-    if (el) el.currentTime = 0;
+    if (el) {
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    }
     setCurrentTime(0);
     resetPlaybackProgress(details.provider, details.subjectId, season, episode);
     setResumePromptSec(null);
+    lastMediaProgressAtRef.current = Date.now();
+    armStartupWatchdog();
     safePlayVideo(el);
-  }, [details.provider, details.subjectId, season, episode]);
+  }, [armStartupWatchdog, details.provider, details.subjectId, season, episode]);
 
   const replayVideo = useCallback(() => {
     const el = videoElRef.current;
@@ -1211,18 +1510,22 @@ export function useCinemaPlayer({
     [detailPath, details.provider, details.subjectId]
   );
 
-  const selectSubtitleTrack = useCallback(
-    (track: SubtitleTrack | null) => {
-      setSelectedTrack(track);
-      setPrefs(
-        saveUserPreferences({
-          subtitleLanguage: track ? track.languageCode : null,
-        })
-      );
-      setActiveMenu("none");
-    },
-    []
-  );
+  const selectSubtitleTrack = useCallback((track: SubtitleTrack | null) => {
+    setSelectedTrack(track);
+    setSubError(null);
+    setPrefs(
+      saveUserPreferences({
+        subtitleLanguage: track ? track.languageCode : null,
+      })
+    );
+    setActiveMenu("none");
+  }, []);
+
+  const retrySubtitles = useCallback(() => {
+    if (!selectedTrack) return;
+    setSubError(null);
+    setSubRetryNonce((n) => n + 1);
+  }, [selectedTrack]);
 
   const updateSubtitleStyle = useCallback(
     (patch: {
@@ -1237,6 +1540,18 @@ export function useCinemaPlayer({
   const updateAutoplayNext = useCallback((next: boolean) => {
     setPrefs(saveUserPreferences({ autoplayNext: next }));
   }, []);
+
+  const loadingStageLabel = useMemo(() => {
+    if (switchingStatus) return switchingStatus;
+    if (resolving || streamStage === "resolving") return "Preparing stream...";
+    if (streamStage === "url_assigned" || streamStage === "loading_metadata") {
+      return "Loading video...";
+    }
+    if (isBuffering || streamStage === "buffering" || isInitialLoading) {
+      return "Buffering...";
+    }
+    return "Loading...";
+  }, [isBuffering, isInitialLoading, resolving, streamStage, switchingStatus]);
 
   return {
     // Refs
@@ -1258,6 +1573,9 @@ export function useCinemaPlayer({
     resolveError,
     fallbackUsed,
     switchingStatus,
+    qualityNotice,
+    streamStage,
+    loadingStageLabel,
     isInitialLoading,
     isPlaying,
     isBuffering,
@@ -1320,6 +1638,7 @@ export function useCinemaPlayer({
     startOverPlayback,
     replayVideo,
     selectSubtitleTrack,
+    retrySubtitles,
     updateSubtitleStyle,
     updateAutoplayNext,
   };

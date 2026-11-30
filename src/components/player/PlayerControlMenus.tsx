@@ -1,11 +1,27 @@
 "use client";
 
 import React from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { Check, RefreshCw, RotateCcw } from "lucide-react";
 import { PLAYBACK_SPEEDS } from "@/lib/playback/player-utils";
 import type { SubtitleFontSize } from "@/lib/playback/progress-store";
 import type { PlaybackVariant, SubtitleTrack } from "@/types/media";
 import { cn } from "@/lib/utils";
+
+export type MenuPlacement = "above" | "below";
+
+function getAnchoredPlacementClasses(
+  placement: MenuPlacement,
+  isImmersive: boolean
+): string {
+  if (isImmersive || placement === "above") {
+    return "absolute bottom-full right-0 mb-2 max-h-[min(20rem,calc(100dvh-6.5rem))]";
+  }
+  return "absolute top-full right-0 mt-2 max-h-[min(21rem,58dvh)]";
+}
+
+function stopMenuBubble(e: React.SyntheticEvent) {
+  e.stopPropagation();
+}
 
 interface SubtitlesMenuProps {
   captions: SubtitleTrack[];
@@ -15,7 +31,9 @@ interface SubtitlesMenuProps {
   bgOpacity: number;
   offsetMs: number;
   isImmersive?: boolean;
+  placement?: MenuPlacement;
   onSelectTrack: (track: SubtitleTrack | null) => void;
+  onRetrySubtitles?: () => void;
   onUpdateStyle: (patch: {
     subtitleFontSize?: SubtitleFontSize;
     subtitleBgOpacity?: number;
@@ -31,7 +49,9 @@ export function SubtitlesMenuPanel({
   bgOpacity,
   offsetMs,
   isImmersive = false,
+  placement = "above",
   onSelectTrack,
+  onRetrySubtitles,
   onUpdateStyle,
   onChangeOffsetMs,
 }: SubtitlesMenuProps) {
@@ -39,19 +59,34 @@ export function SubtitlesMenuPanel({
     <div
       role="menu"
       aria-label="Subtitles options"
-      onClick={(e) => e.stopPropagation()}
+      onClick={stopMenuBubble}
+      onPointerDown={stopMenuBubble}
+      onPointerUp={stopMenuBubble}
       className={cn(
-        "z-50 w-[min(18.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/95 p-3 shadow-2xl backdrop-blur-xl",
-        isImmersive
-          ? "absolute bottom-14 right-0 max-h-[calc(100dvh-7rem)]"
-          : "fixed bottom-4 right-3 max-h-[65dvh] sm:absolute sm:bottom-12 sm:right-0 sm:max-h-[min(22rem,70dvh)] sm:w-72"
+        "z-[60] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/98 p-3 shadow-2xl backdrop-blur-xl",
+        getAnchoredPlacementClasses(placement, isImmersive)
       )}
     >
-      <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+      <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <span className="text-xs font-semibold tracking-wide text-warm-white">
           Subtitles ({captions.length})
         </span>
-        {subError && <span className="text-[11px] text-error">{subError}</span>}
+        {subError && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-error">{subError}</span>
+            {onRetrySubtitles && selectedTrack && (
+              <button
+                type="button"
+                aria-label="Retry subtitles"
+                onClick={onRetrySubtitles}
+                className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-warm-white hover:bg-white/20 cursor-pointer"
+              >
+                <RefreshCw className="h-2.5 w-2.5" />
+                Retry
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
@@ -181,24 +216,26 @@ export function SubtitlesMenuPanel({
 interface SpeedMenuProps {
   playbackSpeed: number;
   isImmersive?: boolean;
+  placement?: MenuPlacement;
   onSelectSpeed: (speed: number) => void;
 }
 
 export function SpeedMenuPanel({
   playbackSpeed,
   isImmersive = false,
+  placement = "above",
   onSelectSpeed,
 }: SpeedMenuProps) {
   return (
     <div
       role="menu"
       aria-label="Playback speed options"
-      onClick={(e) => e.stopPropagation()}
+      onClick={stopMenuBubble}
+      onPointerDown={stopMenuBubble}
+      onPointerUp={stopMenuBubble}
       className={cn(
-        "z-50 w-36 overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/95 p-1.5 shadow-2xl backdrop-blur-xl",
-        isImmersive
-          ? "absolute bottom-14 right-0 max-h-[calc(100dvh-7rem)]"
-          : "fixed bottom-4 right-3 max-h-[60dvh] sm:absolute sm:bottom-12 sm:right-0"
+        "z-[60] w-36 overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/98 p-1.5 shadow-2xl backdrop-blur-xl",
+        getAnchoredPlacementClasses(placement, isImmersive)
       )}
     >
       <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-2 uppercase">
@@ -231,6 +268,7 @@ interface QualityMenuProps {
   streams: PlaybackVariant[];
   selectedVariant: PlaybackVariant | null;
   isImmersive?: boolean;
+  placement?: MenuPlacement;
   onSelectVariant: (variant: PlaybackVariant) => void;
 }
 
@@ -238,18 +276,19 @@ export function QualityMenuPanel({
   streams,
   selectedVariant,
   isImmersive = false,
+  placement = "above",
   onSelectVariant,
 }: QualityMenuProps) {
   return (
     <div
       role="menu"
       aria-label="Video quality options"
-      onClick={(e) => e.stopPropagation()}
+      onClick={stopMenuBubble}
+      onPointerDown={stopMenuBubble}
+      onPointerUp={stopMenuBubble}
       className={cn(
-        "z-50 w-48 overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/95 p-1.5 shadow-2xl backdrop-blur-xl",
-        isImmersive
-          ? "absolute bottom-14 right-0 max-h-[calc(100dvh-7rem)]"
-          : "fixed bottom-4 right-3 max-h-[60dvh] sm:absolute sm:bottom-12 sm:right-0"
+        "z-[60] w-48 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-white/15 bg-[#121216]/98 p-1.5 shadow-2xl backdrop-blur-xl",
+        getAnchoredPlacementClasses(placement, isImmersive)
       )}
     >
       <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-2 uppercase">

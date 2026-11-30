@@ -41,6 +41,7 @@ export interface MovieCard {
   durationSeconds?: number;
   genres: string[];
   country?: string;
+  languageLabel?: string;
   mediaType: MediaType;
   overview?: string;
   hasResource: boolean;

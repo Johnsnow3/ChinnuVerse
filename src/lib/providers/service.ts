@@ -104,14 +104,18 @@ export class MovieProviderService {
     cacheKey?: string;
     ttlMs?: number;
     preferredProvider?: ProviderKey;
+    primaryOnly?: boolean;
     shouldFallbackOnResult?: (val: T) => boolean;
     run: (provider: MovieProvider) => Promise<T>;
     attachMeta?: (val: T, provider: ProviderKey, fallbackUsed: boolean) => T;
   }): Promise<T> {
     const requestId = makeRequestId();
     const order = await this.resolveOrder(options.preferredProvider);
+    const activeOrder: ProviderKey[] = options.primaryOnly
+      ? [order[0]]
+      : [order[0], order[1]];
     const resolvedCacheKey = options.cacheKey
-      ? `${order.join(">")}:${options.cacheKey}`
+      ? `${activeOrder.join(">")}:${options.cacheKey}`
       : undefined;
 
     if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
@@ -128,8 +132,8 @@ export class MovieProviderService {
     const workPromise = (async (): Promise<T> => {
       const errors: Array<{ provider: ProviderKey; error: string }> = [];
 
-      for (let idx = 0; idx < order.length; idx++) {
-        const key = order[idx]!;
+      for (let idx = 0; idx < activeOrder.length; idx++) {
+        const key = activeOrder[idx]!;
         const provider = this.providers[key];
         const breaker = this.breakers[key];
         const fallbackUsed = idx > 0;
@@ -155,8 +159,9 @@ export class MovieProviderService {
           const rawResult = await options.run(provider);
           const latencyMs = Date.now() - started;
 
-          // If primary returned unusable/empty data on media/details and fallback might help
+          // If fallback is allowed and primary returned empty playable data, try secondary next
           if (
+            !options.primaryOnly &&
             idx === 0 &&
             options.shouldFallbackOnResult &&
             options.shouldFallbackOnResult(rawResult)
@@ -222,7 +227,9 @@ export class MovieProviderService {
       }
 
       throw new AllProvidersFailedError(
-        `All providers failed for ${options.routeKey}`,
+        options.primaryOnly
+          ? `Primary provider (${activeOrder[0]}) failed for ${options.routeKey}`
+          : `All providers failed for ${options.routeKey}`,
         errors
       );
     })();
@@ -291,8 +298,9 @@ export class MovieProviderService {
   }
 
   /**
-   * Aggregates recent/latest playable Indian movies across search & live feeds,
-   * excluding adult/erotic entries and sorting newest releases first.
+   * Aggregates India's daily trending and recent playable movies across live trending feeds
+   * and multi-language regional cinema (Telugu, Hindi, Tamil, Malayalam, Kannada),
+   * strictly excluding adult/explicit content and duplicates.
    */
   async getLatestIndianMovies(
     page = 1,
@@ -310,46 +318,60 @@ export class MovieProviderService {
     if (cached) return cached;
 
     const nowYear = new Date().getUTCFullYear();
-    const queries = [
+    const regionalQueries = [
       `Bollywood ${nowYear}`,
-      `Indian ${nowYear}`,
+      "Telugu",
+      "Tamil",
+      "Malayalam",
+      "Kannada",
       `Bollywood ${nowYear - 1}`,
+      `Indian ${nowYear}`,
       `Indian ${nowYear - 1}`,
     ];
 
-    const tasks: Array<Promise<unknown>> = queries.map((query) =>
-      this.search({ query, subjectType: "MOVIES", page: safePage, perPage: 24 })
-    );
+    const trendingPages =
+      safePage === 1 ? [0, 1, 2, 3] : [safePage + 2, safePage + 3];
 
-    if (safePage === 1) {
-      tasks.push(
-        this.getHomepage(),
-        this.getTrending(0, 36),
-        this.getTrending(1, 36)
+    const searchTasks = regionalQueries.map((query) =>
+      this.search({ query, subjectType: "MOVIES", page: safePage, perPage: 20 })
+    );
+    const trendingTasks = trendingPages.map((tp) => this.getTrending(tp, 36));
+    const homepageTask =
+      safePage === 1 ? [this.getHomepage()] : ([] as Array<Promise<HomepagePayload>>);
+
+    const [settledTrending, settledSearch, settledHomepage] = await Promise.all([
+      Promise.allSettled(trendingTasks),
+      Promise.allSettled(searchTasks),
+      Promise.allSettled(homepageTask),
+    ]);
+
+    const collected: MovieCard[] = [];
+    const liveTrendingRank = new Map<string, number>();
+    let rankCursor = 0;
+    let hasMore = false;
+
+    for (const res of settledTrending) {
+      if (res.status !== "fulfilled" || !res.value) continue;
+      for (const item of res.value.items) {
+        collected.push(item);
+        if (!liveTrendingRank.has(item.id)) {
+          liveTrendingRank.set(item.id, rankCursor++);
+        }
+      }
+    }
+
+    for (const res of settledHomepage) {
+      if (res.status !== "fulfilled" || !res.value) continue;
+      collected.push(
+        ...res.value.heroBanners,
+        ...res.value.sections.flatMap((s) => s.items)
       );
     }
 
-    const settled = await Promise.allSettled(tasks);
-    const collected: MovieCard[] = [];
-    let hasMore = false;
-
-    for (let i = 0; i < settled.length; i++) {
-      const res = settled[i]!;
+    for (const res of settledSearch) {
       if (res.status !== "fulfilled" || !res.value) continue;
-      if (i < queries.length) {
-        const sr = res.value as SearchResultPage;
-        collected.push(...sr.items);
-        if (sr.hasMore) hasMore = true;
-      } else if ("heroBanners" in (res.value as object)) {
-        const hp = res.value as HomepagePayload;
-        collected.push(
-          ...hp.heroBanners,
-          ...hp.sections.flatMap((s) => s.items)
-        );
-      } else if ("items" in (res.value as object)) {
-        const tr = res.value as { items: MovieCard[] };
-        collected.push(...tr.items);
-      }
+      collected.push(...res.value.items);
+      if (res.value.hasMore) hasMore = true;
     }
 
     const deduped = deduplicateCards(collected, true).filter(
@@ -362,6 +384,18 @@ export class MovieProviderService {
     const seenTitleYear = new Set<string>();
     const sorted = deduped
       .sort((a, b) => {
+        const aRank = liveTrendingRank.get(a.id);
+        const bRank = liveTrendingRank.get(b.id);
+        // Live trending Indian movies take top priority cleanly before supplementary recent hits
+        if (aRank !== undefined && bRank === undefined) return -1;
+        if (aRank === undefined && bRank !== undefined) return 1;
+        if (aRank !== undefined && bRank !== undefined) {
+          const da = a.releaseDate || `${a.year ?? 0}-01-01`;
+          const db = b.releaseDate || `${b.year ?? 0}-01-01`;
+          const cmpDate = db.localeCompare(da);
+          if (cmpDate !== 0) return cmpDate;
+          return aRank - bRank;
+        }
         const da = a.releaseDate || `${a.year ?? 0}-01-01`;
         const db = b.releaseDate || `${b.year ?? 0}-01-01`;
         const cmp = db.localeCompare(da);
@@ -389,6 +423,13 @@ export class MovieProviderService {
       this.cache.set(cacheKey, result, METADATA_TTL_MS.trending);
     }
     return result;
+  }
+
+  async getDailyTrendingIndianMovies(
+    page = 1,
+    perPage = 24
+  ): Promise<{ items: MovieCard[]; hasMore: boolean }> {
+    return this.getLatestIndianMovies(page, perPage);
   }
 
   async search(params: {
@@ -459,6 +500,8 @@ export class MovieProviderService {
 
   /**
    * NEVER cached: resolves fresh signed stream, download, and subtitle URLs just-in-time.
+   * Defaults to Primary-only (`allowFallback: false`) so stream/download routing honors
+   * Admin-configured Primary strictly without silently using the secondary provider.
    */
   async getMediaBundle(params: {
     subjectId: string;
@@ -466,11 +509,13 @@ export class MovieProviderService {
     season?: number;
     episode?: number;
     preferredProvider?: ProviderKey;
+    allowFallback?: boolean;
   }): Promise<MediaResolutionBundle & { fallbackUsed: boolean }> {
     let usedFallback = false;
     const bundle = await this.executeWithFallback<MediaResolutionBundle>({
       routeKey: "media",
       preferredProvider: params.preferredProvider,
+      primaryOnly: !(params.allowFallback ?? false),
       shouldFallbackOnResult: (res) =>
         !res.hasResource && res.streams.length === 0 && res.downloads.length === 0,
       run: (p) =>
