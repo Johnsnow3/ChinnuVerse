@@ -502,11 +502,128 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        expect.not.stringContaining("provider=moviebox")
+        expect.not.stringContaining("provider=moviebox"),
+        expect.anything()
       );
       expect(fetchSpy).toHaveBeenCalledWith(
-        expect.stringContaining("/api/media/resolve?subjectId=")
+        expect.stringContaining("/api/media/resolve?subjectId="),
+        expect.anything()
       );
+    });
+  });
+
+  it("does not fail idle preload=metadata on canplay, exposes redacted diagnostics, and auto-refreshes expired URLs once without switching quality", async () => {
+    vi.useFakeTimers();
+
+    const initial360And720: MediaResolutionBundle = {
+      ...BUNDLE,
+      provider: "jsmoviebox",
+      streams: [
+        {
+          id: "s360",
+          label: "360p",
+          quality: 360,
+          format: "MP4",
+          codec: "h264",
+          url: "https://proxy.fastdevelopers.in/api/proxy?url=expired360&sign=secret123",
+          isAvailable: true,
+        },
+        {
+          id: "s720",
+          label: "720p",
+          quality: 720,
+          format: "MP4",
+          codec: "h264",
+          url: "https://proxy.fastdevelopers.in/api/proxy?url=720",
+          isAvailable: true,
+        },
+      ],
+    };
+
+    const refreshedBundle: MediaResolutionBundle = {
+      ...initial360And720,
+      streams: [
+        {
+          ...initial360And720.streams[0]!,
+          url: "https://proxy.fastdevelopers.in/api/proxy?url=fresh360&sign=freshsecret",
+        },
+        initial360And720.streams[1]!,
+      ],
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const u = String(input);
+      if (u.includes("/api/media/probe")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: false,
+              statusCode: 403,
+              contentType: "text/plain",
+              contentLength: null,
+              acceptRanges: null,
+              contentRange: null,
+              expiredLikely: true,
+              upstreamError: "Upstream returned HTTP 403",
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      if (u.includes("/api/media/resolve")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ...refreshedBundle, fallbackUsed: false }), {
+            status: 200,
+          })
+        );
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+
+    const { container } = render(
+      <ToastProvider>
+        <CinemaPlayerShell
+          details={{ ...MOVIE_TITLE, provider: "jsmoviebox" }}
+          initialBundle={initial360And720}
+          season={0}
+          episode={0}
+          canViewDiagnostics
+        />
+      </ToastProvider>
+    );
+
+    const video = container.querySelector("video") as HTMLVideoElement;
+    expect(video.getAttribute("crossorigin")).toBeNull();
+    expect(video.getAttribute("src")).toContain("expired360");
+
+    // Emulate idle metadata + canplay while paused awaiting user click: long idle wait must NOT timeout
+    defineVideoProp(video, "readyState", 4);
+    defineVideoProp(video, "paused", true);
+    defineVideoProp(video, "duration", 1800);
+    fireEvent(video, new Event("loadstart"));
+    fireEvent(video, new Event("loadedmetadata"));
+    fireEvent(video, new Event("canplay"));
+
+    vi.advanceTimersByTime(120_000);
+    expect(screen.queryByText("Playback Unavailable")).toBeNull();
+
+    // Verify Dev/Admin Stream Diagnostics shows sanitized host & never exposes signed tokens
+    fireEvent.click(screen.getByRole("button", { name: "Stream Diagnostics" }));
+    const diagSection = screen.getByLabelText("Stream diagnostics");
+    expect(diagSection.textContent).toContain("https://proxy.fastdevelopers.in/api/proxy");
+    expect(diagSection.textContent).not.toContain("secret123");
+
+    // Simulate expired URL error -> probes once and auto-refreshes same 360p quality from primary
+    vi.useRealTimers();
+    defineVideoProp(video, "error", { code: 4 } as MediaError);
+    fireEvent(video, new Event("error"));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/media/probe",
+        expect.objectContaining({ method: "POST" })
+      );
+      expect(video.getAttribute("src")).toContain("fresh360");
     });
   });
 

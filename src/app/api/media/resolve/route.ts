@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { redactEndpointLabel } from "@/lib/security/url-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +52,29 @@ export async function GET(request: NextRequest) {
       allowFallback: false,
     });
 
-    return NextResponse.json(bundle, {
-      headers: {
-        "Cache-Control": "private, no-store, max-age=0",
+    const firstStream = bundle.streams[0];
+    return NextResponse.json(
+      {
+        ...bundle,
+        diagnostics: {
+          provider: bundle.provider,
+          endpoint: firstStream ? redactEndpointLabel(firstStream.url) : null,
+          apiStatus: 200,
+          hasResource: bundle.hasResource,
+          sourceCount: bundle.streams.length,
+          downloadCount: bundle.downloads.length,
+          availableQualities: bundle.streams.map((s) => s.label),
+          fallbackDecision: bundle.fallbackUsed
+            ? "secondary_fallback"
+            : "primary_only",
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "private, no-store, max-age=0",
+        },
+      }
+    );
   } catch {
     return NextResponse.json(
       { error: "Unable to resolve playback stream right now." },

@@ -398,11 +398,15 @@ export function normalizeMediaBundle(
   );
 
   // 3. Strictly filter downloads to unlocked + valid allowlisted URLs
+  // Prefer proxy-backed attachment/stream URLs over raw hotlink-blocked CDN URLs (`d.url` returns HTTP 429).
   const downloads: DownloadVariant[] = [];
   for (const d of downloadInner?.downloads ?? []) {
-    const targetUrl = d.downloadUrl || d.download_url || d.url;
+    const candidates = [d.downloadUrl, d.download_url, d.streamUrl, d.url];
+    const targetUrl = candidates.find(
+      (candidate): candidate is string =>
+        Boolean(candidate) && validateAllowedMediaUrl(candidate!).valid
+    );
     if (d.vipLocked || !targetUrl) continue;
-    if (!validateAllowedMediaUrl(targetUrl).valid) continue;
     const quality =
       typeof d.resolution === "number"
         ? d.resolution

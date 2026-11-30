@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getProviderPrioritySettings } from "@/lib/providers/priority-settings";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
-import { validateAllowedMediaUrl } from "@/lib/security/url-guard";
+import { validateAllowedMediaUrl, redactEndpointLabel } from "@/lib/security/url-guard";
 import { buildSanitizedDownloadFilename } from "@/lib/downloads/history-store";
 import { getPublicSiteConfig } from "@/lib/site/config";
 
@@ -18,18 +18,52 @@ const prepareSchema = z.object({
   quality: z.coerce.number().int().min(144).max(4320),
 });
 
+/**
+ * Surgically updates `name` and `quality` on `/api/proxy-download` URLs WITHOUT
+ * decoding or re-serializing the outer signed `url=` query parameter bytes.
+ */
 function attachSanitizedNameIfRelay(
   rawUrl: string,
   filenameWithoutExt: string,
   qualityLabel: string
 ): string {
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.pathname.includes("/api/proxy-download")) {
-      parsed.searchParams.set("name", filenameWithoutExt);
-      parsed.searchParams.set("quality", qualityLabel);
-    }
-    return parsed.toString();
+    const qIdx = rawUrl.indexOf("?");
+    if (qIdx === -1) return rawUrl;
+    const basePart = rawUrl.slice(0, qIdx);
+    if (!basePart.includes("/api/proxy-download")) return rawUrl;
+
+    const hashIdx = rawUrl.indexOf("#", qIdx);
+    const rawQuery =
+      hashIdx === -1 ? rawUrl.slice(qIdx + 1) : rawUrl.slice(qIdx + 1, hashIdx);
+    const hashSuffix = hashIdx === -1 ? "" : rawUrl.slice(hashIdx);
+
+    const encodedName = encodeURIComponent(filenameWithoutExt);
+    const encodedQuality = encodeURIComponent(qualityLabel);
+
+    let hasName = false;
+    let hasQuality = false;
+    const preservedSegments = rawQuery
+      .split("&")
+      .filter(Boolean)
+      .map((segment) => {
+        const eqIdx = segment.indexOf("=");
+        const rawKey = eqIdx === -1 ? segment : segment.slice(0, eqIdx);
+        if (rawKey === "name") {
+          hasName = true;
+          return `name=${encodedName}`;
+        }
+        if (rawKey === "quality") {
+          hasQuality = true;
+          return `quality=${encodedQuality}`;
+        }
+        return segment;
+      });
+
+    if (!hasName) preservedSegments.push(`name=${encodedName}`);
+    if (!hasQuality) preservedSegments.push(`quality=${encodedQuality}`);
+
+    return `${basePart}?${preservedSegments.join("&")}${hashSuffix}`;
   } catch {
     return rawUrl;
   }
@@ -137,6 +171,8 @@ export async function POST(request: NextRequest) {
       {
         authorized: true,
         provider: bundle.provider,
+        fallbackUsed: false,
+        endpointLabel: redactEndpointLabel(deliveryUrl),
         filename,
         qualityLabel: match.label,
         format: match.format,

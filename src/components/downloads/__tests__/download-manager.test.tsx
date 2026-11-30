@@ -248,4 +248,82 @@ describe("M7 DownloadManagerModal & /downloads History", () => {
       expect(screen.getByText("No download history yet")).toBeTruthy();
     });
   });
+
+  it("resolves downloads via jsmoviebox even when item.provider is stale and rejects non-media JSON/HTML bodies", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/api/media/resolve")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              provider: "jsmoviebox",
+              subjectId: SAMPLE_MOVIE.subjectId,
+              detailPath: SAMPLE_MOVIE.detailPath,
+              season: 0,
+              episode: 0,
+              hasResource: true,
+              limited: false,
+              streams: [],
+              downloads: [
+                {
+                  ...SMALL_VARIANT,
+                  url: "https://proxy.fastdevelopers.in/api/proxy-download?url=small",
+                },
+              ],
+              captions: [],
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      if (url.includes("/api/downloads/prepare")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              authorized: true,
+              provider: "jsmoviebox",
+              filename: "Titanic_1997_360p.mp4",
+              qualityLabel: "360p",
+              format: "MP4",
+              sizeBytes: SMALL_VARIANT.sizeBytes,
+              deliveryUrl:
+                "https://proxy.fastdevelopers.in/api/proxy-download?url=small&name=Titanic_1997_360p",
+            }),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: "Upstream error JSON" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+
+    render(
+      <ToastProvider>
+        <DownloadManagerModal
+          open
+          onClose={() => {}}
+          item={{ ...SAMPLE_MOVIE, provider: "moviebox" }}
+        />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("JSMovieBox")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Download 360p/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Download Failed")).toBeTruthy();
+      expect(
+        screen.getByText(/returned application\/json instead of a video stream/i)
+      ).toBeTruthy();
+    });
+
+    expect(readDownloadHistory()[0]?.provider).toBe("jsmoviebox");
+  });
 });

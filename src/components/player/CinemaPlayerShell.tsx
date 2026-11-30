@@ -59,6 +59,7 @@ export interface CinemaPlayerShellProps {
   episode: number;
   initialQualityParam?: number | null;
   initialResolveError?: string | null;
+  canViewDiagnostics?: boolean;
 }
 
 const SUB_FONT_CLASS: Record<SubtitleFontSize, string> = {
@@ -72,9 +73,15 @@ function stopInteractionBubble(e: React.SyntheticEvent) {
 }
 
 export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
-  const { details, season, episode } = props;
+  const {
+    details,
+    season,
+    episode,
+    canViewDiagnostics = process.env.NODE_ENV !== "production",
+  } = props;
   const player = useCinemaPlayer(props);
   const [menuPlacement, setMenuPlacement] = useState<MenuPlacement>("above");
+  const [diagOpen, setDiagOpen] = useState(false);
 
   const lastTapRef = useRef<{ time: number; zone: "left" | "center" | "right" }>({
     time: 0,
@@ -263,7 +270,6 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
             poster={details.backdropUrl || details.posterUrl}
             playsInline
             preload="metadata"
-            crossOrigin="anonymous"
             className={cn(
               "absolute inset-0 block h-full w-full bg-black",
               player.fitMode === "cover" ? "object-cover" : "object-contain"
@@ -962,6 +968,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
             season={season}
             episode={episode}
             initialVariants={player.bundle?.downloads}
+            initialProvider={player.bundle?.provider}
           />
         </div>
       </div>
@@ -977,7 +984,10 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
             {player.fallbackUsed && <Badge variant="gold">Fallback Active</Badge>}
           </div>
           <p className="text-xs text-muted">
-            Source: {player.bundle?.provider || details.provider}
+            Source:{" "}
+            {(player.bundle?.provider || details.provider) === "jsmoviebox"
+              ? "JSMovieBox (jsmoviebox)"
+              : "MovieBox (moviebox)"}
             {player.selectedVariant ? ` · ${player.selectedVariant.label}` : ""}
             {player.videoDimensions
               ? ` · ${player.videoDimensions.width}×${player.videoDimensions.height}`
@@ -989,6 +999,17 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          {canViewDiagnostics && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={diagOpen}
+              onClick={() => setDiagOpen((o) => !o)}
+              className="text-xs text-muted hover:text-warm-white"
+            >
+              {diagOpen ? "Hide Diagnostics" : "Stream Diagnostics"}
+            </Button>
+          )}
           {player.isSeries && player.adjacent.next && (
             <Link
               href={player.makeWatchUrl(
@@ -1016,6 +1037,88 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
           </Button>
         </div>
       </div>
+
+      {/* Dev/Admin-Only Stream Diagnostics Panel (never exposes signed query tokens) */}
+      {canViewDiagnostics && diagOpen && (
+        <section
+          aria-label="Stream diagnostics"
+          className="mt-3 rounded-xl border border-border bg-charcoal/90 p-3 text-xs text-muted sm:p-4"
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+            <span className="font-semibold text-warm-white">
+              Dev / Admin Stream Diagnostics
+            </span>
+            <Badge variant="outline">{player.diagnostics.phase}</Badge>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Provider</dt>
+              <dd className="font-mono text-warm-white">{player.diagnostics.provider}</dd>
+            </div>
+            <div className="col-span-2 sm:col-span-2">
+              <dt className="text-[10px] uppercase text-muted-2">Endpoint Host</dt>
+              <dd className="truncate font-mono text-warm-white">
+                {player.diagnostics.endpointLabel ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">API / Sources</dt>
+              <dd className="font-mono text-warm-white">
+                {player.diagnostics.apiStatus ?? "SSR"} · {player.diagnostics.sourceCount} sources
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Selected / Codec</dt>
+              <dd className="font-mono text-warm-white">
+                {player.diagnostics.selectedQuality ?? "—"} · {player.diagnostics.format ?? "—"} / {player.diagnostics.codec ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Qualities</dt>
+              <dd className="font-mono text-warm-white">
+                {player.diagnostics.availableQualities.join(", ") || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Startup / Playing</dt>
+              <dd className="font-mono text-warm-white tabular-nums">
+                {player.diagnostics.startupDurationMs !== null
+                  ? `${player.diagnostics.startupDurationMs}ms`
+                  : "—"}
+                {" / "}
+                {player.diagnostics.timeToPlayingMs !== null
+                  ? `${player.diagnostics.timeToPlayingMs}ms`
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Video Err / Retries</dt>
+              <dd className="font-mono text-warm-white tabular-nums">
+                code={player.diagnostics.videoErrorCode ?? "none"} · retry={player.diagnostics.retryCount} · refresh={player.diagnostics.freshUrlRetries}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase text-muted-2">Fallback Decision</dt>
+              <dd className="font-mono text-warm-white">
+                {player.diagnostics.fallbackDecision}
+              </dd>
+            </div>
+            {player.diagnostics.probe && (
+              <div className="col-span-2 sm:col-span-3">
+                <dt className="text-[10px] uppercase text-muted-2">Media Probe</dt>
+                <dd className="font-mono text-warm-white">
+                  HTTP {player.diagnostics.probe.statusCode ?? "timeout"} ·{" "}
+                  {player.diagnostics.probe.contentType ?? "unknown CT"} ·{" "}
+                  ranges={player.diagnostics.probe.acceptRanges ?? "none"}{" "}
+                  {player.diagnostics.probe.contentRange
+                    ? `(${player.diagnostics.probe.contentRange})`
+                    : ""}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
 
       {/* Streamlined Episode Browser Below Player */}
       {player.isSeries && details.seasons.length > 0 && (

@@ -27,7 +27,7 @@ import {
   type GuestProgressEntry,
 } from "@/components/home/PersonalHomeRails";
 import { formatRuntimeFromSeconds } from "@/lib/utils";
-import type { DownloadVariant, TitleDetails } from "@/types/media";
+import type { DownloadVariant, ProviderKey, TitleDetails } from "@/types/media";
 
 export interface TitleDetailHeroProps {
   details: TitleDetails;
@@ -35,6 +35,7 @@ export interface TitleDetailHeroProps {
   defaultEpisode?: number;
   playable?: boolean;
   downloads?: DownloadVariant[];
+  downloadProvider?: ProviderKey;
 }
 
 function formatTimeMinutes(sec: number): string {
@@ -49,6 +50,7 @@ export function TitleDetailHero({
   defaultEpisode = 0,
   playable = true,
   downloads,
+  downloadProvider,
 }: TitleDetailHeroProps) {
   const { isSaved, toggleWatchlist, isWatched, toggleWatched } =
     useGuestLibrary();
@@ -413,6 +415,7 @@ export function TitleDetailHero({
         season={details.mediaType === "series" ? defaultSeason : 0}
         episode={details.mediaType === "series" ? defaultEpisode : 0}
         initialVariants={downloads}
+        initialProvider={downloadProvider}
       />
     </>
   );

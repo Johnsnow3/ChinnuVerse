@@ -133,6 +133,7 @@ export function MovieMediaAvailability({
         onClose={() => setDownloadOpen(false)}
         item={item}
         initialVariants={bundle.downloads}
+        initialProvider={bundle.provider}
       />
     </>
   );

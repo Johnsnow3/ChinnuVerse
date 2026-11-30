@@ -33,6 +33,7 @@ export interface DownloadManagerModalProps {
   season?: number;
   episode?: number;
   initialVariants?: DownloadVariant[];
+  initialProvider?: MovieCard["provider"];
 }
 
 type ModalPhase =
@@ -48,6 +49,8 @@ type ModalPhase =
 interface PreparedDownloadResponse {
   authorized: boolean;
   provider?: MovieCard["provider"];
+  fallbackUsed?: boolean;
+  endpointLabel?: string;
   filename: string;
   qualityLabel: string;
   format: string;
@@ -62,12 +65,16 @@ export function DownloadManagerModal({
   season = 0,
   episode = 0,
   initialVariants,
+  initialProvider,
 }: DownloadManagerModalProps) {
   const { toast } = useToast();
   const abortRef = useRef<AbortController | null>(null);
 
   const [variants, setVariants] = useState<DownloadVariant[]>(
     initialVariants ?? []
+  );
+  const [activeProvider, setActiveProvider] = useState<MovieCard["provider"]>(
+    initialProvider ?? "jsmoviebox"
   );
   const [loadingVariants, setLoadingVariants] = useState(false);
   const [selected, setSelected] = useState<DownloadVariant | null>(
@@ -80,7 +87,7 @@ export function DownloadManagerModal({
   const [activeFileName, setActiveFileName] = useState<string | null>(null);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
 
-  // Resolve episode/movie download variants when modal opens without preloaded variants
+  // Resolve episode/movie download variants strictly via configured primary provider
   useEffect(() => {
     if (!open) return;
 
@@ -88,6 +95,10 @@ export function DownloadManagerModal({
     setErrorMsg(null);
     setLoadedBytes(0);
     setTotalBytes(undefined);
+
+    if (initialProvider) {
+      setActiveProvider(initialProvider);
+    }
 
     if (initialVariants) {
       setVariants(initialVariants);
@@ -111,13 +122,19 @@ export function DownloadManagerModal({
       episode: String(episode),
     });
 
-    fetch(`/api/media/resolve?${qs.toString()}`, { signal: controller.signal })
+    fetch(`/api/media/resolve?${qs.toString()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return (await res.json()) as MediaResolutionBundle;
       })
       .then((bundle) => {
         if (controller.signal.aborted) return;
+        if (bundle.provider) {
+          setActiveProvider(bundle.provider);
+        }
         const unlocked = bundle.downloads.filter(
           (d) => !d.vipLocked && d.isAvailable
         );
@@ -127,14 +144,14 @@ export function DownloadManagerModal({
       .catch(() => {
         if (controller.signal.aborted) return;
         setVariants([]);
-        setErrorMsg("Unable to fetch available download options right now.");
+        setErrorMsg("Unable to fetch available download options from the primary provider right now.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingVariants(false);
       });
 
     return () => controller.abort();
-  }, [open, initialVariants, item.provider, item.subjectId, item.detailPath, season, episode]);
+  }, [open, initialVariants, initialProvider, item.subjectId, item.detailPath, season, episode]);
 
   useEffect(() => {
     if (!open) return;
@@ -191,13 +208,16 @@ export function DownloadManagerModal({
         throw new Error(json.error || `Authorization failed (HTTP ${res.status})`);
       }
       prepared = json;
+      if (json.provider) {
+        setActiveProvider(json.provider);
+      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Download authorization failed.";
       setPhase("failed");
       setErrorMsg(msg);
       recordDownloadHistory({
-        provider: item.provider,
+        provider: activeProvider,
         subjectId: item.subjectId,
         detailPath: item.detailPath,
         mediaType: item.mediaType,
@@ -218,7 +238,7 @@ export function DownloadManagerModal({
     const knownSize = prepared.sizeBytes ?? variant.sizeBytes;
     setTotalBytes(knownSize);
 
-    const resolvedProvider = prepared.provider ?? item.provider;
+    const resolvedProvider = prepared.provider ?? activeProvider;
 
     const hist = recordDownloadHistory({
       provider: resolvedProvider,
@@ -268,8 +288,30 @@ export function DownloadManagerModal({
         throw new Error(`Upstream file returned HTTP ${streamRes.status}`);
       }
 
+      const ct = (streamRes.headers.get("content-type") || "").toLowerCase();
+      if (ct.includes("text/html") || ct.includes("application/json") || ct.startsWith("text/")) {
+        await streamRes.body?.cancel().catch(() => {});
+        throw new Error(
+          `Download host returned ${ct || "non-media"} instead of a video stream. Please retry.`
+        );
+      }
+
       const headerLen = Number(streamRes.headers.get("content-length") || "0");
       if (headerLen > 0) setTotalBytes(headerLen);
+
+      // Guard against buffering unexpected huge payloads in JS heap if upstream metadata omitted/understated size
+      if (headerLen > IN_BROWSER_BLOB_LIMIT_BYTES) {
+        await streamRes.body?.cancel().catch(() => {});
+        triggerNativeBrowserDownload(prepared.deliveryUrl, prepared.filename);
+        updateDownloadHistoryStatus(hist.id, "handed_off");
+        setPhase("handed_off");
+        toast({
+          title: "Download handed off to browser",
+          description: prepared.filename,
+          tone: "success",
+        });
+        return;
+      }
 
       if (!streamRes.body || typeof streamRes.body.getReader !== "function") {
         const blob = await streamRes.blob();
@@ -355,9 +397,14 @@ export function DownloadManagerModal({
       <div className="relative w-full max-w-lg rounded-2xl border border-border-strong bg-charcoal p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gold">
-              Authorized Download
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gold">
+                Authorized Download
+              </p>
+              <Badge variant="outline">
+                {activeProvider === "jsmoviebox" ? "JSMovieBox" : "MovieBox"}
+              </Badge>
+            </div>
             <h2 className="mt-1 truncate text-lg font-bold text-warm-white">
               {item.title}
               {item.mediaType === "series" && season && episode

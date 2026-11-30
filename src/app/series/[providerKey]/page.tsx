@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import { getProviderPrioritySettings } from "@/lib/providers/priority-settings";
+
+export const dynamic = "force-dynamic";
 
 export default async function SeriesShortRedirect({
   params,
@@ -9,5 +12,6 @@ export default async function SeriesShortRedirect({
   if (providerKey === "moviebox" || providerKey === "jsmoviebox") {
     redirect("/discover?type=series");
   }
-  redirect(`/series/moviebox/${encodeURIComponent(providerKey)}`);
+  const { primaryProvider } = await getProviderPrioritySettings();
+  redirect(`/series/${encodeURIComponent(primaryProvider)}/${encodeURIComponent(providerKey)}`);
 }

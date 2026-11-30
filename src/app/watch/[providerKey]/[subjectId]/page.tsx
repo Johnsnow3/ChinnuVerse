@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getMovieProviderService } from "@/lib/providers/service";
+import { getServerAuthContext } from "@/lib/supabase/server";
 import { CinemaPlayerShell } from "@/components/player/CinemaPlayerShell";
 import { ErrorState } from "@/components/ui/StateViews";
 import type { MediaResolutionBundle, ProviderKey } from "@/types/media";
@@ -120,6 +121,13 @@ export default async function WatchPage({
   }
 
   const qualityParam = sp.quality ? Number.parseInt(sp.quality, 10) : null;
+  let isAdminUser = false;
+  try {
+    const authCtx = await getServerAuthContext();
+    isAdminUser = Boolean(authCtx.isAdmin);
+  } catch {
+    isAdminUser = false;
+  }
 
   return (
     <CinemaPlayerShell
@@ -132,6 +140,7 @@ export default async function WatchPage({
         qualityParam && Number.isFinite(qualityParam) ? qualityParam : null
       }
       initialResolveError={initialResolveError}
+      canViewDiagnostics={process.env.NODE_ENV !== "production" || isAdminUser}
     />
   );
 }

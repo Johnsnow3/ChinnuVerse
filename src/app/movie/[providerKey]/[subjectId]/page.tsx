@@ -100,6 +100,7 @@ export default async function MovieDetailPage({
         details={details}
         playable={playable}
         downloads={mediaBundle?.downloads}
+        downloadProvider={mediaBundle?.provider}
       />
 
       <MovieMediaAvailability item={details} bundle={mediaBundle} />

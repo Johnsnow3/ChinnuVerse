@@ -139,13 +139,14 @@ describe("POST /api/downloads/prepare", () => {
       source: "default",
     });
 
+    const encodedSignedInner = "https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4%3Fsign%3DAbC%2B123%3D%3D%26t%3D1796060558";
     const jsBundle: MediaResolutionBundle = {
       ...MOCK_BUNDLE,
       provider: "jsmoviebox",
       downloads: [
         {
           ...MOCK_BUNDLE.downloads[0]!,
-          url: "https://proxy.fastdevelopers.in/api/proxy-download?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4&name=Movie&quality=480p",
+          url: `https://proxy.fastdevelopers.in/api/proxy-download?url=${encodedSignedInner}&name=Movie&quality=480p`,
         },
       ],
     };
@@ -186,6 +187,12 @@ describe("POST /api/downloads/prepare", () => {
     });
     const body = await res.json();
     expect(body.provider).toBe("jsmoviebox");
+    expect(body.fallbackUsed).toBe(false);
     expect(body.deliveryUrl).toContain("proxy.fastdevelopers.in");
+    expect(body.deliveryUrl).toContain(`url=${encodedSignedInner}`);
+    expect(body.deliveryUrl).toContain("name=Titanic_1997_480p");
+    expect(body.endpointLabel).toBe(
+      "https://proxy.fastdevelopers.in/api/proxy-download"
+    );
   });
 });

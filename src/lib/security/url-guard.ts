@@ -127,3 +127,15 @@ export function sanitizeErrorMessage(message: string): string {
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer REDACTED")
     .slice(0, 300);
 }
+
+/**
+ * Returns only origin + pathname (zero query strings or signed tokens) for safe diagnostics.
+ */
+export function redactEndpointLabel(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return "[invalid-endpoint]";
+  }
+}

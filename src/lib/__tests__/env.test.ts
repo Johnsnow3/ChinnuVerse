@@ -57,4 +57,25 @@ describe("server env validation", () => {
       "second@example.com",
     ]);
   });
+
+  it("repairs lookalike or swapped provider hosts so JSMovieBox never silently routes to MovieBox or dead 404 domains", () => {
+    process.env.JSMOVIEBOX_API_BASE_URL = "https://movieboxapi.vercel.app";
+    process.env.MOVIEBOX_API_BASE_URL = "https://moviebox.vercel.app";
+    resetServerEnvCacheForTest();
+
+    const env = getServerEnv();
+    expect(env.JSMOVIEBOX_API_BASE_URL).toBe("https://jsmovieboxapi.vercel.app");
+    expect(env.MOVIEBOX_API_BASE_URL).toBe("https://movieboxapi.vercel.app");
+
+    const diag = getSafeEnvDiagnostics();
+    expect(diag.jsmovieboxHost).toBe("https://jsmovieboxapi.vercel.app");
+    expect(diag.movieboxHost).toBe("https://movieboxapi.vercel.app");
+    expect(diag.configWarnings.length).toBe(2);
+
+    process.env.JSMOVIEBOX_API_BASE_URL = "https://jsmoviebox.vercel.app";
+    resetServerEnvCacheForTest();
+    expect(getServerEnv().JSMOVIEBOX_API_BASE_URL).toBe(
+      "https://jsmovieboxapi.vercel.app"
+    );
+  });
 });
