@@ -10,6 +10,7 @@ import {
   Home,
   Menu,
   PlaySquare,
+  Radio,
   Search,
   Send,
   Shield,
@@ -28,6 +29,7 @@ const NAV_LINKS = [
   { href: "/discover", label: "Discover", icon: Compass },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
+  { href: "/live-tv", label: "Live TV", icon: Radio },
   { href: "/watchlist", label: "Watchlist", icon: Bookmark },
   { href: "/continue-watching", label: "Continue Watching", icon: PlaySquare },
 ] as const;
@@ -40,12 +42,15 @@ function DesktopNavLinks() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="hidden lg:flex items-center gap-5"
+      className="hidden lg:flex items-center gap-4 xl:gap-5"
     >
       {NAV_LINKS.map((item) => {
         let isActive = false;
         if (item.href === "/") {
           isActive = pathname === "/";
+        } else if (item.href === "/live-tv") {
+          isActive =
+            pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"));
         } else if (item.href === "/discover?type=movie") {
           isActive = pathname === "/discover" && activeType === "movie";
         } else if (item.href === "/discover?type=series") {
@@ -262,11 +267,20 @@ export function SiteHeader() {
             <nav className="mt-5 flex-1 space-y-1.5 overflow-y-auto">
               {NAV_LINKS.map((item) => {
                 const Icon = item.icon;
+                const isActive =
+                  item.href === "/live-tv"
+                    ? pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"))
+                    : pathname === item.href;
                 return (
                   <Link
                     key={item.label}
                     href={item.href}
-                    className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-warm-white/90 transition-colors hover:bg-charcoal-elevated"
+                    className={cn(
+                      "flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors hover:bg-charcoal-elevated",
+                      isActive
+                        ? "bg-charcoal-elevated text-warm-white border border-cinema-red/30"
+                        : "text-warm-white/90"
+                    )}
                   >
                     <Icon className="h-4 w-4 text-cinema-red" />
                     {item.label}

@@ -1,0 +1,609 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  ChevronDown,
+  LayoutGrid,
+  Radio,
+  RotateCw,
+  Search,
+  Tv,
+  X,
+} from "lucide-react";
+import { LiveTvChannelLogo } from "@/components/live-tv/LiveTvChannelLogo";
+import { buildLiveTvCatalogQuery } from "@/lib/live-tv/security";
+import { cn } from "@/lib/utils";
+import type { LiveTvApiVersion, LiveTvCataloguePayload } from "@/types/live-tv";
+
+export interface LiveTvCatalogClientProps {
+  initialVersion: LiveTvApiVersion;
+  initialCategory: string;
+  initialLanguage: string;
+  initialQuery: string;
+  initialCatalogue: LiveTvCataloguePayload | null;
+  initialError?: string | null;
+}
+
+const PAGE_SIZE = 48;
+
+export function LiveTvCatalogClient({
+  initialVersion,
+  initialCategory,
+  initialLanguage,
+  initialQuery,
+  initialCatalogue,
+  initialError = null,
+}: LiveTvCatalogClientProps) {
+  const router = useRouter();
+
+  const [version, setVersion] = useState<LiveTvApiVersion>(initialVersion);
+  const [catalogue, setCatalogue] = useState<LiveTvCataloguePayload | null>(
+    initialCatalogue
+  );
+  const [loading, setLoading] = useState(!initialCatalogue && !initialError);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
+
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory || "all");
+  const [selectedLanguage, setSelectedLanguage] = useState(initialLanguage || "all");
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim());
+  const [sortOrder, setSortOrder] = useState<"default" | "az" | "za">("default");
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const isFirstMountRef = useRef(true);
+  const lastSyncedQueryRef = useRef(
+    buildLiveTvCatalogQuery({
+      version: initialVersion,
+      category: initialCategory || "all",
+      lang: initialLanguage || "all",
+      q: initialQuery.trim(),
+    })
+  );
+
+  // Sync URL cleanly only when filters actually differ from current URL
+  useEffect(() => {
+    const qs = buildLiveTvCatalogQuery({
+      version,
+      category: selectedCategory,
+      lang: selectedLanguage,
+      q: debouncedQuery,
+    });
+    if (qs !== lastSyncedQueryRef.current) {
+      lastSyncedQueryRef.current = qs;
+      router.replace(`/live-tv${qs}`, { scroll: false });
+    }
+  }, [debouncedQuery, router, selectedCategory, selectedLanguage, version]);
+
+  // Debounce search query cleanly (280ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [version, selectedCategory, selectedLanguage, debouncedQuery, sortOrder]);
+
+  const fetchVersionCatalogue = useCallback(
+    async (targetVersion: LiveTvApiVersion, queryText?: string) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setLoading(true);
+      setErrorMessage(null);
+
+      try {
+        const sp = new URLSearchParams({ version: targetVersion });
+        if (targetVersion === "v2" && queryText) {
+          sp.set("q", queryText);
+        }
+
+        const res = await fetch(`/api/live-tv/channels?${sp.toString()}`, {
+          signal: controller.signal,
+        });
+        const body = (await res.json().catch(() => null)) as
+          | (LiveTvCataloguePayload & { error?: string })
+          | null;
+
+        if (controller.signal.aborted) return;
+
+        if (!res.ok || !body || !Array.isArray(body.channels)) {
+          setCatalogue(null);
+          setErrorMessage(
+            body?.error ||
+              (targetVersion === "v2"
+                ? "V2 Live TV catalogue is temporarily unavailable from upstream."
+                : "Unable to load Live TV channels right now.")
+          );
+          return;
+        }
+
+        setCatalogue(body);
+        setErrorMessage(null);
+      } catch {
+        if (!controller.signal.aborted) {
+          setCatalogue(null);
+          setErrorMessage(
+            targetVersion === "v2"
+              ? "V2 Live TV catalogue failed to respond."
+              : "Could not reach Live TV catalogue service."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  // Re-fetch when switching between V1 / V2 or searching in V2
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      if (initialCatalogue && initialCatalogue.version === version) {
+        return;
+      }
+    }
+    void fetchVersionCatalogue(version, debouncedQuery);
+    return () => abortRef.current?.abort();
+  }, [debouncedQuery, fetchVersionCatalogue, initialCatalogue, version]);
+
+  const handleVersionChange = (nextVersion: LiveTvApiVersion) => {
+    if (nextVersion === version) return;
+    setSelectedCategory("all");
+    setSelectedLanguage("all");
+    setVersion(nextVersion);
+  };
+
+  const categories = useMemo(
+    () => catalogue?.categories ?? [],
+    [catalogue?.categories]
+  );
+  const languages = useMemo(
+    () => catalogue?.languages ?? [],
+    [catalogue?.languages]
+  );
+
+  const filteredChannels = useMemo(() => {
+    const base = catalogue?.channels ?? [];
+    const catLower = selectedCategory.toLowerCase();
+    const langLower = selectedLanguage.toLowerCase();
+    const qLower = debouncedQuery.toLowerCase();
+
+    const matched = base.filter((ch) => {
+      if (
+        catLower &&
+        catLower !== "all" &&
+        ch.category.toLowerCase() !== catLower
+      ) {
+        return false;
+      }
+      if (
+        langLower &&
+        langLower !== "all" &&
+        ch.language.toLowerCase() !== langLower
+      ) {
+        return false;
+      }
+      if (
+        qLower &&
+        !ch.name.toLowerCase().includes(qLower) &&
+        !ch.category.toLowerCase().includes(qLower) &&
+        !ch.language.toLowerCase().includes(qLower)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (sortOrder === "az") {
+      return [...matched].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    if (sortOrder === "za") {
+      return [...matched].sort((a, b) => b.name.localeCompare(a.name));
+    }
+    return matched;
+  }, [
+    catalogue?.channels,
+    debouncedQuery,
+    selectedCategory,
+    selectedLanguage,
+    sortOrder,
+  ]);
+
+  const visibleChannels = useMemo(
+    () => filteredChannels.slice(0, visibleLimit),
+    [filteredChannels, visibleLimit]
+  );
+  const hasMore = visibleLimit < filteredChannels.length;
+
+  const returnFilterQuery = useMemo(
+    () =>
+      buildLiveTvCatalogQuery({
+        version,
+        category: selectedCategory,
+        lang: selectedLanguage,
+        q: debouncedQuery,
+      }),
+    [debouncedQuery, selectedCategory, selectedLanguage, version]
+  );
+
+  const resetFilters = () => {
+    setSelectedCategory("all");
+    setSelectedLanguage("all");
+    setSearchInput("");
+    setDebouncedQuery("");
+    setSortOrder("default");
+  };
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      {/* Header Row matching concept UI */}
+      <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5 sm:items-center">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cinema-red/40 bg-cinema-red/15 text-cinema-red shadow-[0_0_24px_rgba(229,9,20,0.2)]">
+            <Tv className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-warm-white">
+                Live TV
+              </h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cinema-red px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                LIVE
+              </span>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-muted">
+              Watch live channels from India and around the world
+            </p>
+          </div>
+        </div>
+
+        {/* Version Switcher V1 | V2 */}
+        <div
+          role="group"
+          aria-label="Live TV API catalogue version"
+          className="inline-flex self-start rounded-full border border-border-strong bg-charcoal p-1 sm:self-auto"
+        >
+          {(["v1", "v2"] as const).map((ver) => {
+            const active = version === ver;
+            return (
+              <button
+                key={ver}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleVersionChange(ver)}
+                className={cn(
+                  "min-h-9 rounded-full px-5 text-xs font-bold tracking-wider uppercase transition cursor-pointer",
+                  active
+                    ? "bg-cinema-red text-white shadow-sm"
+                    : "text-muted hover:text-warm-white"
+                )}
+              >
+                {ver.toUpperCase()}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Split Layout: Desktop Category Sidebar + Main Catalogue */}
+      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* Desktop Browse Categories Sidebar */}
+        <aside
+          aria-label="Browse Categories"
+          className="hidden lg:block w-60 shrink-0 rounded-2xl border border-border bg-charcoal/70 p-3.5"
+        >
+          <p className="px-2.5 pb-2.5 text-[11px] font-bold tracking-widest text-muted uppercase">
+            Browse Categories
+          </p>
+          <div className="max-h-[68vh] space-y-1 overflow-y-auto pr-1">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("all")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition cursor-pointer",
+                selectedCategory === "all"
+                  ? "bg-cinema-red text-white shadow-sm"
+                  : "text-warm-white/80 hover:bg-charcoal-elevated hover:text-warm-white"
+              )}
+            >
+              <LayoutGrid className="h-4 w-4 shrink-0" />
+              <span className="truncate">All Channels</span>
+            </button>
+
+            {categories.map((cat) => {
+              const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition cursor-pointer",
+                    active
+                      ? "bg-cinema-red text-white shadow-sm"
+                      : "text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                  )}
+                >
+                  <Radio
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      active ? "text-white" : "text-cinema-red/70"
+                    )}
+                  />
+                  <span className="truncate">{cat}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <div className="min-w-0 flex-1 space-y-5">
+          {/* Search Bar */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search live channel..."
+              aria-label="Search live channels"
+              className="h-12 w-full rounded-2xl border border-border-strong bg-charcoal pr-11 pl-11 text-sm text-warm-white placeholder:text-muted/70 focus:border-cinema-red focus:outline-none"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchInput("");
+                  setDebouncedQuery("");
+                }}
+                className="absolute top-1/2 right-3 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-warm-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Mobile Horizontal Categories Strip */}
+          {categories.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("all")}
+                className={cn(
+                  "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer",
+                  selectedCategory === "all"
+                    ? "border-cinema-red bg-cinema-red text-white"
+                    : "border-border-strong bg-charcoal text-muted hover:text-warm-white"
+                )}
+              >
+                All Categories
+              </button>
+              {categories.map((cat) => {
+                const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={cn(
+                      "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer",
+                      active
+                        ? "border-cinema-red bg-cinema-red text-white"
+                        : "border-border-strong bg-charcoal text-muted hover:text-warm-white"
+                    )}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Language Chips Strip (from API languages list only) */}
+          {languages.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter by language"
+              className="flex items-center gap-2 overflow-x-auto pb-1"
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedLanguage("all")}
+                className={cn(
+                  "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer",
+                  selectedLanguage === "all"
+                    ? "border-cinema-red bg-cinema-red text-white"
+                    : "border-border-strong bg-charcoal text-muted hover:text-warm-white"
+                )}
+              >
+                All
+              </button>
+              {languages.map((lang) => {
+                const active = selectedLanguage.toLowerCase() === lang.toLowerCase();
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setSelectedLanguage(lang)}
+                    className={cn(
+                      "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition cursor-pointer",
+                      active
+                        ? "border-cinema-red bg-cinema-red text-white"
+                        : "border-border-strong bg-charcoal text-warm-white/80 hover:border-white/25 hover:text-warm-white"
+                    )}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Results Count + Sort Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="font-display text-base sm:text-lg font-bold text-warm-white">
+                {selectedCategory === "all" ? "All Live Channels" : selectedCategory}
+              </h2>
+              {!loading && !errorMessage && (
+                <span className="font-mono text-xs text-muted">
+                  {filteredChannels.length.toLocaleString()} Channels
+                </span>
+              )}
+            </div>
+
+            <div className="relative">
+              <ArrowUpDown className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <select
+                aria-label="Sort channels"
+                value={sortOrder}
+                onChange={(e) =>
+                  setSortOrder(e.target.value as "default" | "az" | "za")
+                }
+                className="h-9 appearance-none rounded-full border border-border-strong bg-charcoal pr-8 pl-8 text-xs font-medium text-warm-white focus:border-cinema-red focus:outline-none cursor-pointer"
+              >
+                <option value="default">Sort: Default</option>
+                <option value="az">Sort: A – Z</option>
+                <option value="za">Sort: Z – A</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            </div>
+          </div>
+
+          {/* Loading Skeleton State */}
+          {loading ? (
+            <div
+              aria-label="Loading channels"
+              className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-4"
+            >
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-44 animate-pulse rounded-2xl border border-border bg-charcoal"
+                />
+              ))}
+            </div>
+          ) : errorMessage ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center rounded-2xl border border-cinema-red/30 bg-charcoal/80 px-6 py-12 text-center"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cinema-red/15 text-cinema-red">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <h3 className="mt-3 font-display text-lg font-semibold text-warm-white">
+                {version === "v2"
+                  ? "V2 Catalogue Temporarily Unavailable"
+                  : "Unable to Load Live TV"}
+              </h3>
+              <p className="mt-1.5 max-w-md text-xs sm:text-sm text-muted">
+                {errorMessage}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void fetchVersionCatalogue(version, debouncedQuery)}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-full bg-cinema-red px-5 text-xs font-semibold text-white transition hover:bg-cinema-red-hover cursor-pointer"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+                {version === "v2" && (
+                  <button
+                    type="button"
+                    onClick={() => handleVersionChange("v1")}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border-strong bg-midnight px-5 text-xs font-semibold text-warm-white transition hover:border-cinema-red cursor-pointer"
+                  >
+                    Switch to V1 Catalogue
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : filteredChannels.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-charcoal/60 px-6 py-12 text-center">
+              <Tv className="h-10 w-10 text-muted" />
+              <h3 className="mt-3 font-display text-base font-semibold text-warm-white">
+                No matching live channels
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-muted">
+                Try adjusting your search query, category, or language filter.
+              </p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border-strong bg-midnight px-5 text-xs font-semibold text-warm-white hover:border-cinema-red cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+                {visibleChannels.map((channel) => (
+                  <Link
+                    key={channel.id}
+                    href={`/live-tv/${encodeURIComponent(channel.id)}${returnFilterQuery}`}
+                    className="group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-all hover:-translate-y-0.5 hover:border-cinema-red/70 hover:bg-charcoal-elevated/90 hover:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                  >
+                    {channel.hasLiveIndicator && (
+                      <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase shadow">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        LIVE
+                      </span>
+                    )}
+
+                    <LiveTvChannelLogo name={channel.name} logoUrl={channel.logoUrl} />
+
+                    <div className="mt-3 space-y-1.5">
+                      <h3 className="line-clamp-1 font-display text-sm font-semibold text-warm-white group-hover:text-white">
+                        {channel.name}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                        <span className="inline-flex items-center gap-1 truncate rounded-md border border-white/10 bg-midnight/80 px-2 py-0.5">
+                          {channel.category}
+                        </span>
+                        <span className="truncate text-muted/80">
+                          {channel.language}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {hasMore && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border-strong bg-charcoal px-6 text-xs sm:text-sm font-semibold text-warm-white transition hover:border-cinema-red hover:bg-charcoal-elevated cursor-pointer"
+                  >
+                    Load More Channels (
+                    {(filteredChannels.length - visibleChannels.length).toLocaleString()}{" "}
+                    remaining)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

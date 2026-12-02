@@ -82,6 +82,11 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/live-tv" className="hover:text-warm-white">
+                  Live TV
+                </Link>
+              </li>
+              <li>
                 <Link href="/search" className="hover:text-warm-white">
                   Search
                 </Link>
