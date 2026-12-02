@@ -7,9 +7,11 @@ import { ToastProvider } from "@/components/ui/ToastProvider";
 import { GuestLibraryProvider } from "@/components/providers/GuestLibraryProvider";
 import { OfflineBanner } from "@/components/ui/StateViews";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { AnnouncementBanner } from "@/components/layout/AnnouncementBanner";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { TelegramJoinModal } from "@/components/layout/TelegramJoinModal";
+import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,7 +21,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <GuestLibraryProvider>
-          <div className="flex min-h-screen flex-col bg-midnight text-warm-white">
+          <div
+            className={cn(
+              "flex min-h-screen flex-col bg-midnight text-warm-white",
+              !isWatchPage && "cv-pb-bottom-nav"
+            )}
+          >
             <OfflineBanner />
             <SiteHeader />
             <AnnouncementBanner />
@@ -27,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {children}
             </main>
             <SiteFooter />
+            <MobileBottomNav />
             <TelegramJoinModal />
           </div>
         </GuestLibraryProvider>

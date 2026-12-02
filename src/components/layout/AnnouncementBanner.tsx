@@ -48,7 +48,7 @@ export function AnnouncementBanner() {
           aria-label="Site announcement"
           className="border-b border-cinema-red/30 bg-cinema-red/12 px-4 py-2 text-xs text-warm-white"
         >
-          <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 md:px-4">
+          <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 md:px-4">
             <div className="flex items-center gap-2 min-w-0">
               <Megaphone className="h-3.5 w-3.5 shrink-0 text-gold" />
               <p className="truncate">

@@ -2,7 +2,7 @@ import { BRAND } from "@/lib/env.public";
 
 export default function ContactPage() {
   return (
-    <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8 md:py-16">
+    <div className="mx-auto max-w-[1400px] px-4 py-12 md:px-8 md:py-16">
       <div className="rounded-2xl border border-border bg-charcoal p-8 md:p-12 space-y-4">
         <span className="text-xs font-semibold uppercase tracking-wider text-gold">
           Contact

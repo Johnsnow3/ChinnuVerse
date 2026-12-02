@@ -209,16 +209,22 @@ export function SearchCatalogClient({
   }, [items, selectedGenre]);
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-8 px-4 py-8 md:px-8 md:py-12">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
       {/* Search Header */}
       <section className="space-y-4">
-        <div className="space-y-1.5">
-          <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
-            Search Catalog
-          </h1>
-          <p className="text-sm text-muted">
-            Instant suggestions and filtered results across movies and TV series.
-          </p>
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-7 w-1.5 shrink-0 rounded-full bg-cinema-red"
+          />
+          <div className="space-y-1.5">
+            <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
+              Search Catalog
+            </h1>
+            <p className="text-sm text-muted">
+              Instant suggestions and filtered results across movies and TV series.
+            </p>
+          </div>
         </div>
 
         {/* Search Box + Live Dropdown */}

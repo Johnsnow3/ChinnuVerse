@@ -29,6 +29,10 @@
 
   --cv-shadow-card: 0 10px 28px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(245, 240, 232, 0.06);
   --cv-shadow-red-glow: 0 0 24px -4px rgba(201, 29, 46, 0.45);
+
+  --cv-max-width: 1400px;
+  --cv-header-height: 4rem;
+  --cv-bottom-nav-height: 4.25rem;
 }
 
 @theme inline {
@@ -88,11 +92,22 @@
   scrollbar-width: none;
 }
 
-/* Atmospheric hero vignette */
+/* Atmospheric hero vignette (desktop + mobile legibility into Midnight base) */
 .cv-hero-scrim {
   background:
-    linear-gradient(180deg, rgba(11, 11, 13, 0.72) 0%, rgba(11, 11, 13, 0.15) 36%, rgba(11, 11, 13, 0.92) 86%, var(--cv-midnight) 100%),
-    linear-gradient(90deg, rgba(11, 11, 13, 0.88) 0%, rgba(11, 11, 13, 0.45) 45%, rgba(11, 11, 13, 0.15) 100%);
+    linear-gradient(180deg, rgba(11, 11, 13, 0.58) 0%, rgba(11, 11, 13, 0.12) 32%, rgba(11, 11, 13, 0.88) 78%, var(--cv-midnight) 100%),
+    linear-gradient(90deg, rgba(11, 11, 13, 0.92) 0%, rgba(11, 11, 13, 0.55) 45%, rgba(11, 11, 13, 0.1) 100%);
+}
+
+/* Mobile bottom nav safe-area spacing */
+.cv-pb-bottom-nav {
+  padding-bottom: calc(var(--cv-bottom-nav-height) + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .cv-pb-bottom-nav {
+    padding-bottom: 0;
+  }
 }
 
 @keyframes cv-download-sweep {

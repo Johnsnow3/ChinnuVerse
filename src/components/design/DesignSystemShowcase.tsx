@@ -34,7 +34,7 @@ export function DesignSystemShowcase({
         );
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-14 px-4 py-10 md:px-8 md:py-14">
+    <div className="mx-auto max-w-[1400px] space-y-14 px-4 py-10 md:px-8 md:py-14">
       {/* Header */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">

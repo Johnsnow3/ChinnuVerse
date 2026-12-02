@@ -16,7 +16,7 @@ export function RouteShellInfo({
   milestoneLabel,
 }: RouteShellInfoProps) {
   return (
-    <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8 md:py-16">
+    <div className="mx-auto max-w-[1400px] px-4 py-12 md:px-8 md:py-16">
       <div className="rounded-2xl border border-border bg-charcoal p-8 md:p-12">
         <div className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-midnight px-3.5 py-1 text-xs font-medium text-gold">
           <Compass className="h-3.5 w-3.5 text-cinema-red" />

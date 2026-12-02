@@ -50,7 +50,7 @@ export default function DownloadsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-8 px-4 py-8 md:px-8 md:py-12">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
       <LibraryTabsHeader
         title="Download History"
         subtitle="Authorized download requests initiated on this browser or synced account."

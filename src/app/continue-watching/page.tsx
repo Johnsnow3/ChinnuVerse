@@ -47,7 +47,7 @@ export default function ContinueWatchingPage() {
   const activeItems = entries.filter((e) => !e.completed);
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-8 px-4 py-8 md:px-8 md:py-12">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-8 md:px-8 md:py-12">
       <LibraryTabsHeader
         title="Continue Watching"
         subtitle="Resume movies and TV episodes from your saved playback position."

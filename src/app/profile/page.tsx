@@ -41,7 +41,7 @@ export default function ProfilePage() {
   const activeProgressCount = progressEntries.filter((p) => !p.completed).length;
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-8 px-4 py-8 md:px-8 md:py-12">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
       <div className="flex flex-col gap-5 rounded-3xl border border-border-strong bg-charcoal p-6 md:flex-row md:items-center md:justify-between md:p-8">
         <div className="flex items-center gap-4">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-cinema-red bg-midnight text-xl font-bold text-warm-white">

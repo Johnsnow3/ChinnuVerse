@@ -14,7 +14,9 @@ export interface PosterCardProps {
   className?: string;
 }
 
-export function getTitleDetailHref(item: Pick<MovieCard, "provider" | "subjectId" | "mediaType">): string {
+export function getTitleDetailHref(
+  item: Pick<MovieCard, "provider" | "subjectId" | "mediaType">
+): string {
   const segment = item.mediaType === "series" ? "series" : "movie";
   return `/${segment}/${encodeURIComponent(item.provider)}/${encodeURIComponent(item.subjectId)}`;
 }
@@ -33,12 +35,7 @@ export function PosterCard({
   const showFallback = !item.posterUrl || imgFailed;
 
   return (
-    <article
-      className={cn(
-        "group relative flex flex-col",
-        className
-      )}
-    >
+    <article className={cn("group relative flex flex-col", className)}>
       {/* 2:3 Poster Frame */}
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-charcoal shadow-[var(--cv-shadow-card)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-cinema-red/50 group-hover:shadow-[0_18px_36px_-14px_rgba(0,0,0,0.9),0_0_20px_-6px_rgba(201,29,46,0.3)]">
         <Link
@@ -65,20 +62,24 @@ export function PosterCard({
             />
           )}
 
-          {/* Subtle bottom gradient only for legibility of rank/progress */}
+          {/* Subtle bottom gradient for clean progress / bookmark contrast */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-midnight/85 via-midnight/25 to-transparent"
           />
         </Link>
 
-        {/* Top-left Rank or Media Type Tag */}
+        {/* Top-left Rank, Year, or Language/Media Chip */}
         {typeof rank === "number" ? (
-          <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex h-7 min-w-7 items-center justify-center rounded-lg border border-warm-white/15 bg-midnight/85 px-2 font-display text-xs font-bold text-gold backdrop-blur-sm">
+          <span className="pointer-events-none absolute left-2 top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-warm-white/15 bg-midnight/85 px-1.5 font-display text-[11px] font-bold text-gold backdrop-blur-sm">
             #{rank}
           </span>
+        ) : item.year ? (
+          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/80 px-2 py-0.5 text-[11px] font-semibold text-warm-white/95 tabular-nums backdrop-blur-sm">
+            {item.year}
+          </span>
         ) : (
-          <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-warm-white/15 bg-midnight/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warm-white/90 backdrop-blur-sm">
+          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warm-white/90 backdrop-blur-sm">
             {item.languageLabel
               ? item.languageLabel
               : item.mediaType === "series"
@@ -87,7 +88,15 @@ export function PosterCard({
           </span>
         )}
 
-        {/* Top-right Watchlist Bookmark (Always visible on mobile, hover/focus on desktop) */}
+        {/* Top-right Gold Rating Badge when real rating exists */}
+        {typeof item.rating === "number" && item.rating > 0 && (
+          <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-gold/25 bg-midnight/85 px-1.5 py-0.5 text-[11px] font-bold text-gold tabular-nums backdrop-blur-sm">
+            <Star className="h-3 w-3 fill-gold text-gold" aria-hidden="true" />
+            {item.rating.toFixed(1)}
+          </span>
+        )}
+
+        {/* Bottom-right Watchlist Bookmark (keeps top-right clear for rating badge) */}
         <button
           type="button"
           aria-label={
@@ -102,13 +111,13 @@ export function PosterCard({
             toggleWatchlist(item);
           }}
           className={cn(
-            "absolute right-2.5 top-2.5 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200 cursor-pointer",
+            "absolute bottom-2.5 right-2 z-10 inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-all duration-200 cursor-pointer",
             saved
               ? "border-cinema-red bg-cinema-red text-warm-white opacity-100 shadow-[var(--cv-shadow-red-glow)]"
               : "border-warm-white/20 bg-midnight/85 text-warm-white opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:border-cinema-red hover:bg-charcoal"
           )}
         >
-          <Bookmark className={cn("h-4 w-4", saved && "fill-current")} />
+          <Bookmark className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4", saved && "fill-current")} />
         </button>
 
         {/* Optional Resume Progress Bar */}
@@ -126,25 +135,24 @@ export function PosterCard({
       </div>
 
       {/* Title & Compact Metadata */}
-      <Link href={href} className="mt-2.5 block space-y-1 focus:outline-none">
+      <Link href={href} className="mt-2 block space-y-0.5 focus:outline-none">
         <h3 className="truncate text-sm font-medium text-warm-white transition-colors group-hover:text-gold md:text-[15px]">
           {item.title}
         </h3>
-        <div className="flex items-center gap-2 text-xs text-muted tabular-nums">
-          {item.year && <span>{item.year}</span>}
-          {item.year && typeof item.rating === "number" && item.rating > 0 && (
-            <span aria-hidden="true">·</span>
-          )}
-          {typeof item.rating === "number" && item.rating > 0 && (
-            <span className="inline-flex items-center gap-1 text-warm-white/85">
-              <Star className="h-3 w-3 fill-gold text-gold" aria-hidden="true" />
-              {item.rating.toFixed(1)}
-            </span>
-          )}
-          {item.genres[0] && (
+        <div className="flex items-center gap-1.5 text-[11px] text-muted tabular-nums">
+          <span className="capitalize">
+            {item.mediaType === "series" ? "Series" : "Movie"}
+          </span>
+          {item.languageLabel && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="truncate">{item.genres[0]}</span>
+              <span className="truncate">{item.languageLabel}</span>
+            </>
+          )}
+          {typeof item.year === "number" && typeof rank === "number" && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{item.year}</span>
             </>
           )}
         </div>

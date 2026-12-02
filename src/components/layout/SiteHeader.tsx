@@ -1,11 +1,13 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bookmark,
+  CheckCircle2,
   Compass,
+  Download,
   Film,
   Home,
   Menu,
@@ -13,7 +15,9 @@ import {
   Radio,
   Search,
   Send,
+  Settings,
   Shield,
+  Trophy,
   Tv,
   User,
   X,
@@ -24,63 +28,113 @@ import { useGuestLibrary } from "@/components/providers/GuestLibraryProvider";
 import { BRAND } from "@/lib/env.public";
 import { cn } from "@/lib/utils";
 
-const NAV_LINKS = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  liveBadge?: boolean;
+}
+
+const DESKTOP_NAV_LINKS: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
-  { href: "/discover", label: "Discover", icon: Compass },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
-  { href: "/live-tv", label: "Live TV", icon: Radio },
-  { href: "/watchlist", label: "Watchlist", icon: Bookmark },
-  { href: "/continue-watching", label: "Continue Watching", icon: PlaySquare },
-] as const;
+  { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
+  { href: "/live-tv?category=Live+Sports", label: "Sports", icon: Trophy },
+  { href: "/downloads", label: "Downloads", icon: Download },
+];
+
+const DRAWER_PRIMARY_LINKS: NavItem[] = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/discover?view=trending", label: "Trending", icon: Compass },
+  { href: "/discover?type=movie", label: "Movies", icon: Film },
+  { href: "/discover?type=series", label: "Series", icon: Tv },
+  { href: "/live-tv?category=Live+Sports", label: "Live Sport", icon: Trophy },
+  { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
+];
+
+function isNavItemActive(
+  href: string,
+  pathname: string | null,
+  activeType: string | null,
+  activeView: string | null,
+  activeCategory: string | null
+): boolean {
+  const catLower = (activeCategory || "").toLowerCase();
+  if (href === "/") return pathname === "/";
+  if (href === "/discover?view=trending") {
+    return (
+      pathname === "/discover" &&
+      (activeView === "trending" || (!activeType && !activeCategory))
+    );
+  }
+  if (href === "/discover?type=movie") {
+    return pathname === "/discover" && activeType === "movie";
+  }
+  if (href === "/discover?type=series") {
+    return pathname === "/discover" && activeType === "series";
+  }
+  if (href === "/live-tv?category=Live+Sports") {
+    return (
+      pathname === "/live-tv" &&
+      (catLower === "live sports" || catLower === "sports")
+    );
+  }
+  if (href === "/live-tv") {
+    return (
+      (pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"))) &&
+      catLower !== "live sports" &&
+      catLower !== "sports"
+    );
+  }
+  return pathname === href;
+}
 
 function DesktopNavLinks() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const activeType = searchParams.get("type");
+  const activeView = searchParams.get("view");
+  const activeCategory = searchParams.get("category");
 
   return (
     <nav
       aria-label="Primary navigation"
-      className="hidden lg:flex items-center gap-4 xl:gap-5"
+      className="hidden lg:flex items-center gap-1 xl:gap-1.5"
     >
-      {NAV_LINKS.map((item) => {
-        let isActive = false;
-        if (item.href === "/") {
-          isActive = pathname === "/";
-        } else if (item.href === "/live-tv") {
-          isActive =
-            pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"));
-        } else if (item.href === "/discover?type=movie") {
-          isActive = pathname === "/discover" && activeType === "movie";
-        } else if (item.href === "/discover?type=series") {
-          isActive = pathname === "/discover" && activeType === "series";
-        } else if (item.href === "/discover") {
-          isActive =
-            pathname === "/discover" &&
-            activeType !== "movie" &&
-            activeType !== "series";
-        } else {
-          isActive = pathname === item.href;
-        }
+      {DESKTOP_NAV_LINKS.map((item) => {
+        const isActive = isNavItemActive(
+          item.href,
+          pathname,
+          activeType,
+          activeView,
+          activeCategory
+        );
 
         return (
           <Link
             key={item.label}
             href={item.href}
+            aria-current={isActive ? "page" : undefined}
             className={cn(
-              "relative py-1 text-sm font-medium transition-colors whitespace-nowrap",
+              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all whitespace-nowrap",
               isActive
-                ? "text-warm-white"
-                : "text-muted hover:text-warm-white"
+                ? "bg-cinema-red text-warm-white shadow-[var(--cv-shadow-red-glow)] font-semibold"
+                : "text-warm-white/75 hover:bg-charcoal hover:text-warm-white"
             )}
           >
-            {item.label}
-            {isActive && (
+            <span>{item.label}</span>
+            {item.liveBadge && (
               <span
-                aria-hidden="true"
-                className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-cinema-red"
-              />
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase leading-none",
+                  isActive
+                    ? "bg-white/20 text-white"
+                    : "bg-cinema-red text-white"
+                )}
+              >
+                LIVE
+              </span>
             )}
           </Link>
         );
@@ -89,15 +143,86 @@ function DesktopNavLinks() {
   );
 }
 
+function DrawerPrimaryNav({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string | null;
+  onNavigate: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const activeType = searchParams.get("type");
+  const activeView = searchParams.get("view");
+  const activeCategory = searchParams.get("category");
+
+  return (
+    <>
+      {DRAWER_PRIMARY_LINKS.map((item) => {
+        const Icon = item.icon;
+        const isActive = isNavItemActive(
+          item.href,
+          pathname,
+          activeType,
+          activeView,
+          activeCategory
+        );
+
+        return (
+          <Link
+            key={item.label}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-12 items-center justify-between rounded-xl px-4 text-sm font-medium transition-colors",
+              isActive
+                ? "bg-charcoal-elevated text-warm-white border border-border-strong shadow-sm"
+                : "text-warm-white/85 hover:bg-charcoal/80 hover:text-warm-white"
+            )}
+          >
+            <span className="flex items-center gap-3.5">
+              <Icon
+                className={cn(
+                  "h-[18px] w-[18px]",
+                  isActive ? "text-cinema-red" : "text-muted"
+                )}
+              />
+              <span>{item.label}</span>
+            </span>
+            {item.liveBadge && (
+              <span className="rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
+                LIVE
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
 export function SiteHeader() {
   const pathname = usePathname();
+  const router = useRouter();
   const { watchlist, user, profile, isAdmin, signOut } = useGuestLibrary();
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState("");
 
-  // Global keyboard shortcuts: '/' or Cmd/Ctrl + K opens command search
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
+  const prevDrawerOpenRef = useRef(false);
+
+  // Global keyboard shortcuts: '/' or Cmd/Ctrl + K opens command search; Escape closes drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && drawerOpen) {
+        e.preventDefault();
+        setDrawerOpen(false);
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -110,12 +235,54 @@ export function SiteHeader() {
       if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
         e.preventDefault();
         setSearchOpen(true);
-      } else if (e.key === "Escape" && drawerOpen) {
-        setDrawerOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  // Body scroll lock + focus trap & restore for accessible slide-out drawer
+  useEffect(() => {
+    if (!drawerOpen) {
+      document.body.style.overflow = "";
+      if (prevDrawerOpenRef.current) {
+        menuButtonRef.current?.focus();
+      }
+      prevDrawerOpenRef.current = false;
+      return;
+    }
+
+    prevDrawerOpenRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      drawerCloseButtonRef.current?.focus();
+    }, 15);
+
+    const onTrapTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !drawerPanelRef.current) return;
+      const focusable = drawerPanelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener("keydown", onTrapTab);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onTrapTab);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [drawerOpen]);
 
   // Close mobile drawer on route change
@@ -123,59 +290,104 @@ export function SiteHeader() {
     setDrawerOpen(false);
   }, [pathname]);
 
+  const submitHeaderSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = headerQuery.trim();
+    if (q) {
+      router.push(`/search?q=${encodeURIComponent(q)}`);
+    } else {
+      setSearchOpen(true);
+    }
+  };
+
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
-          {/* Left: Brand */}
-          <div className="flex min-w-0 items-center gap-3 md:gap-7">
+      <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/92 backdrop-blur-lg">
+        <div className="mx-auto flex h-14 sm:h-16 max-w-[1400px] items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-4 md:px-8">
+          {/* Left cluster: Hamburger (mobile/tablet) + Brand + Desktop Nav */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 md:gap-6">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-label={drawerOpen ? "Close menu" : "Open menu"}
+              aria-expanded={drawerOpen}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-warm-white transition-colors hover:bg-charcoal lg:hidden cursor-pointer"
+            >
+              {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+
             <Link
               href="/"
               aria-label="ChinnuVerse Home"
               className="flex shrink-0 items-center rounded-lg py-1 transition-opacity hover:opacity-90"
             >
-              <ChinnuVerseLogo variant="navbar" size="sm" />
+              <ChinnuVerseLogo
+                variant="navbar"
+                size="sm"
+                className="[&_span]:text-[15px] min-[380px]:[&_span]:text-lg"
+              />
             </Link>
 
-            {/* Center: Desktop Nav */}
             <Suspense fallback={null}>
               <DesktopNavLinks />
             </Suspense>
           </div>
 
-          {/* Right: Actions */}
-          <div className="flex items-center gap-2">
-            {/* Search Launcher */}
+          {/* Center/Right: Pill search bar (matches reference screenshots across mobile & desktop) + account actions */}
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
+            <form
+              onSubmit={submitHeaderSearch}
+              role="search"
+              aria-label="Global title search"
+              className="flex h-9 sm:h-10 min-w-0 flex-1 max-w-[165px] min-[410px]:max-w-[230px] sm:max-w-[290px] xl:max-w-[330px] items-center gap-1 rounded-full border border-border-strong bg-charcoal/95 pl-2.5 pr-1 sm:pl-3.5 transition-colors focus-within:border-cinema-red"
+            >
+              <input
+                type="search"
+                value={headerQuery}
+                onChange={(e) => setHeaderQuery(e.target.value)}
+                placeholder="Search"
+                aria-label="Search movies, series, and channels"
+                className="h-full min-w-0 w-0 flex-1 bg-transparent text-xs sm:text-sm text-warm-white placeholder:text-muted-2 focus:outline-none"
+              />
+              {headerQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search query"
+                  onClick={() => setHeaderQuery("")}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-warm-white cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="submit"
+                aria-label="Submit search"
+                className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-cinema-red text-white shadow-sm transition-colors hover:bg-cinema-red-hover cursor-pointer"
+              >
+                <Search className="h-3.5 w-3.5" />
+              </button>
+            </form>
+
+            {/* Quick Command Search Palette shortcut (desktop) */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Open search palette"
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-charcoal px-3 text-sm text-muted transition-colors hover:border-border-strong hover:text-warm-white md:px-3.5 cursor-pointer"
+              aria-label="Open quick command search"
+              title="Quick Search (Press /)"
+              className="hidden xl:inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-charcoal px-2.5 text-xs text-muted transition-colors hover:border-border-strong hover:text-warm-white cursor-pointer"
             >
-              <Search className="h-4 w-4 text-warm-white/80" />
-              <span className="hidden md:inline">Search...</span>
-              <kbd className="hidden rounded border border-border-strong bg-midnight px-1.5 py-0.5 text-[10px] font-medium text-muted-2 md:inline">
+              <kbd className="rounded bg-midnight px-1.5 py-0.5 font-mono text-[10px] font-semibold text-warm-white/80">
                 /
               </kbd>
             </button>
-
-            {/* Telegram Channel Quick Link */}
-            <a
-              href={BRAND.telegramChannelUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Join Telegram channel ${BRAND.telegramChannelHandle}`}
-              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-charcoal px-3 text-xs font-medium text-warm-white/90 transition-colors hover:border-cinema-red/60 hover:text-gold"
-            >
-              <Send className="h-3.5 w-3.5 text-cinema-red" />
-              <span className="hidden xl:inline">Telegram</span>
-            </a>
 
             {/* Watchlist Shortcut + Count */}
             <Link
               href="/watchlist"
               aria-label={`Watchlist (${watchlist.length} saved)`}
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-charcoal text-muted transition-colors hover:border-border-strong hover:text-warm-white"
+              className="relative hidden sm:inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-charcoal text-muted transition-colors hover:border-border-strong hover:text-warm-white"
             >
               <Bookmark className="h-4 w-4" />
               {watchlist.length > 0 && (
@@ -185,14 +397,14 @@ export function SiteHeader() {
               )}
             </Link>
 
-            {/* Account / Profile or Sign In */}
+            {/* Account / Profile or Sign In (visible cleanly on BOTH mobile and desktop) */}
             {user ? (
-              <div className="hidden sm:flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 {isAdmin && (
                   <Link
                     href="/admin"
                     aria-label="Admin Console"
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 text-xs font-semibold text-gold transition-colors hover:bg-gold/20"
+                    className="hidden md:inline-flex h-10 items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 text-xs font-semibold text-gold transition-colors hover:bg-gold/20"
                   >
                     <Shield className="h-3.5 w-3.5" />
                     <span className="hidden xl:inline">Admin</span>
@@ -201,14 +413,14 @@ export function SiteHeader() {
                 <Link
                   href="/profile"
                   aria-label="Your Profile"
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-border-strong bg-charcoal px-3.5 text-sm font-medium text-warm-white transition-colors hover:border-cinema-red/60"
+                  className="inline-flex h-9 sm:h-10 items-center gap-2 rounded-full border border-border-strong bg-charcoal px-2 sm:px-3 text-xs sm:text-sm font-medium text-warm-white transition-colors hover:border-cinema-red/60"
                 >
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-cinema-red text-xs font-bold text-warm-white">
                     {(profile?.displayName || user.email || "U")
                       .slice(0, 1)
                       .toUpperCase()}
                   </span>
-                  <span className="max-w-[110px] truncate">
+                  <span className="hidden md:inline max-w-[105px] truncate">
                     {profile?.displayName || user.email?.split("@")[0] || "Account"}
                   </span>
                 </Link>
@@ -217,99 +429,114 @@ export function SiteHeader() {
               <Link
                 href="/auth/sign-in"
                 aria-label="Sign in"
-                className="hidden sm:inline-flex h-10 items-center gap-2 rounded-full bg-cinema-red px-4 text-sm font-medium text-warm-white shadow-[var(--cv-shadow-red-glow)] transition-colors hover:bg-cinema-red-hover"
+                className="inline-flex h-9 sm:h-10 shrink-0 items-center gap-1.5 rounded-full border border-border-strong bg-charcoal px-2.5 sm:bg-cinema-red sm:border-cinema-red sm:px-4 text-xs sm:text-sm font-medium text-warm-white transition-colors hover:bg-cinema-red hover:border-cinema-red whitespace-nowrap"
               >
-                <User className="h-4 w-4" />
-                <span>Sign In</span>
+                <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="hidden min-[380px]:inline">Sign In</span>
               </Link>
             )}
-
-            {/* Mobile Drawer Trigger */}
-            <button
-              type="button"
-              aria-label={drawerOpen ? "Close menu" : "Open menu"}
-              aria-expanded={drawerOpen}
-              aria-controls="mobile-nav-drawer"
-              onClick={() => setDrawerOpen((prev) => !prev)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-charcoal text-warm-white transition-colors hover:border-border-strong lg:hidden cursor-pointer"
-            >
-              {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Left Slide-out Mobile Navigation Drawer (matching reference screenshot) */}
       {drawerOpen && (
         <div
           id="mobile-nav-drawer"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile navigation"
-          className="fixed inset-0 z-50 flex justify-end bg-midnight/80 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-50 flex justify-start bg-black/75 backdrop-blur-sm lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
         >
-          <div className="flex h-full w-full max-w-xs flex-col border-l border-border bg-charcoal p-5 shadow-2xl">
+          <div
+            ref={drawerPanelRef}
+            className="flex h-full w-[82%] max-w-[310px] flex-col border-r border-border bg-midnight p-5 shadow-2xl"
+          >
             <div className="flex items-center justify-between border-b border-border pb-4">
-              <ChinnuVerseLogo variant="navbar" size="sm" />
+              <Link
+                href="/"
+                onClick={() => setDrawerOpen(false)}
+                className="flex items-center"
+              >
+                <ChinnuVerseLogo variant="navbar" size="sm" />
+              </Link>
               <button
+                ref={drawerCloseButtonRef}
                 type="button"
                 aria-label="Close navigation drawer"
                 onClick={() => setDrawerOpen(false)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-midnight text-warm-white cursor-pointer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-charcoal text-warm-white transition-colors hover:border-cinema-red cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <nav className="mt-5 flex-1 space-y-1.5 overflow-y-auto">
-              {NAV_LINKS.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  item.href === "/live-tv"
-                    ? pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"))
-                    : pathname === item.href;
-                return (
-                  <Link
-                    key={item.label}
-                    href={item.href}
-                    className={cn(
-                      "flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors hover:bg-charcoal-elevated",
-                      isActive
-                        ? "bg-charcoal-elevated text-warm-white border border-cinema-red/30"
-                        : "text-warm-white/90"
-                    )}
-                  >
-                    <Icon className="h-4 w-4 text-cinema-red" />
-                    {item.label}
-                  </Link>
-                );
-              })}
+            <nav
+              aria-label="Slide-out navigation menu"
+              className="mt-4 flex-1 space-y-1.5 overflow-y-auto pr-1"
+            >
+              <Suspense fallback={null}>
+                <DrawerPrimaryNav
+                  pathname={pathname}
+                  onNavigate={() => setDrawerOpen(false)}
+                />
+              </Suspense>
 
-              <div className="my-4 border-t border-border pt-4 space-y-1.5">
+              <div className="my-4 border-t border-border pt-4 space-y-1">
                 <Link
-                  href="/watched"
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                  href="/watchlist"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center justify-between rounded-xl px-4 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
                 >
-                  Watched History
+                  <span className="flex items-center gap-3.5">
+                    <Bookmark className="h-4 w-4" />
+                    Watchlist
+                  </span>
+                  {watchlist.length > 0 && (
+                    <span className="rounded-full bg-charcoal-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-warm-white">
+                      {watchlist.length}
+                    </span>
+                  )}
+                </Link>
+                <Link
+                  href="/continue-watching"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center gap-3.5 rounded-xl px-4 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                >
+                  <PlaySquare className="h-4 w-4" />
+                  Continue Watching
                 </Link>
                 <Link
                   href="/downloads"
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center gap-3.5 rounded-xl px-4 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
                 >
+                  <Download className="h-4 w-4" />
                   Downloads
                 </Link>
                 <Link
-                  href="/profile"
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                  href="/watched"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center gap-3.5 rounded-xl px-4 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
                 >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Watched History
+                </Link>
+                <Link
+                  href="/profile"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center gap-3.5 rounded-xl px-4 text-sm text-muted hover:bg-charcoal-elevated hover:text-warm-white"
+                >
+                  <Settings className="h-4 w-4" />
                   Profile & Preferences
                 </Link>
                 <Link
                   href="/admin"
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm text-gold hover:bg-charcoal-elevated"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex min-h-11 items-center gap-3.5 rounded-xl px-4 text-sm text-gold hover:bg-charcoal-elevated"
                 >
                   <Shield className="h-4 w-4" />
                   Admin Console
@@ -325,7 +552,7 @@ export function SiteHeader() {
                     setDrawerOpen(false);
                     void signOut();
                   }}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-border-strong bg-midnight text-sm font-semibold text-warm-white hover:border-cinema-red cursor-pointer"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-border-strong bg-charcoal text-sm font-semibold text-warm-white hover:border-cinema-red cursor-pointer"
                 >
                   <User className="h-4 w-4" />
                   Sign Out ({profile?.displayName || user.email?.split("@")[0]})
@@ -333,6 +560,7 @@ export function SiteHeader() {
               ) : (
                 <Link
                   href="/auth/sign-in"
+                  onClick={() => setDrawerOpen(false)}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-cinema-red text-sm font-semibold text-warm-white"
                 >
                   <User className="h-4 w-4" />
@@ -343,7 +571,7 @@ export function SiteHeader() {
                 href={BRAND.telegramChannelUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-border-strong bg-midnight text-xs font-medium text-warm-white"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-border-strong bg-charcoal text-xs font-medium text-warm-white"
               >
                 <Send className="h-3.5 w-3.5 text-cinema-red" />
                 Join {BRAND.telegramChannelHandle}

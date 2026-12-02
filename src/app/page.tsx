@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { Radio, Trophy, ArrowRight } from "lucide-react";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { deduplicateCards } from "@/lib/providers/normalizer";
 import { HeroSpotlight } from "@/components/home/HeroSpotlight";
@@ -43,7 +44,7 @@ export default async function HomePage() {
 
   if (allFailed) {
     return (
-      <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
+      <div className="mx-auto max-w-[1400px] px-4 py-12 md:px-8">
         <ErrorState
           title="Catalog service temporarily unreachable"
           description="Unable to load live titles right now. Please check your connection or retry shortly."
@@ -83,28 +84,34 @@ export default async function HomePage() {
   ).sort((a, b) => a.localeCompare(b));
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-10 px-4 py-6 md:space-y-12 md:px-8 md:py-8">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 pb-8 pt-0 md:space-y-12 md:px-8 md:py-7">
       <HeroSpotlight items={heroItems} />
+
+      <PersonalHomeRails />
 
       {indianMovies.length > 0 ? (
         <MovieRail
           title="Trending in India Today"
-          subtitle="Live trending and popular Indian movies across Hindi, Telugu, Tamil, Malayalam & Kannada"
+          subtitle="Popular Indian releases across Hindi, Telugu, Tamil, Malayalam & Kannada"
           items={indianMovies}
           seeAllHref="/discover?section=Indian+Movies"
+          seeAllLabel="More"
         />
       ) : (
         <section
           aria-label="Trending in India Today"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/80 p-5"
         >
-          <div>
-            <h2 className="text-lg font-semibold text-warm-white md:text-xl">
-              Trending in India Today
-            </h2>
-            <p className="text-xs text-muted md:text-sm">
-              Daily Indian trending picks are temporarily unavailable from the feed right now.
-            </p>
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="h-6 w-1 rounded-full bg-cinema-red" />
+            <div>
+              <h2 className="text-lg font-semibold text-warm-white md:text-xl">
+                Trending in India Today
+              </h2>
+              <p className="text-xs text-muted md:text-sm">
+                Daily Indian trending picks are temporarily unavailable from the feed right now.
+              </p>
+            </div>
           </div>
           <Link
             href="/discover?section=Indian+Movies"
@@ -115,16 +122,13 @@ export default async function HomePage() {
         </section>
       )}
 
-      <HomeSearchSpotlight popularSearches={popularSearches} />
-
-      <PersonalHomeRails />
-
       {trendingItems.length > 0 && (
         <MovieRail
           title="Trending Now"
           subtitle="Most watched movies and series right now"
           items={trendingItems}
           seeAllHref="/discover?view=trending"
+          seeAllLabel="More"
           ranked
         />
       )}
@@ -146,6 +150,7 @@ export default async function HomePage() {
             mediaType: item.mediaType,
             hasResource: true,
           }))}
+          seeAllLabel="More"
         />
       ))}
 
@@ -155,8 +160,62 @@ export default async function HomePage() {
           title={section.title}
           items={section.items}
           seeAllHref={`/discover?section=${encodeURIComponent(section.title)}`}
+          seeAllLabel="More"
         />
       ))}
+
+      {/* Real Live TV & Live Sports Entry Banner */}
+      <section
+        aria-label="Live TV and Sports Broadcasts"
+        className="grid gap-4 sm:grid-cols-2"
+      >
+        <Link
+          href="/live-tv"
+          className="group flex items-center justify-between gap-4 rounded-2xl border border-border bg-charcoal/90 p-5 transition-all hover:border-cinema-red/70 hover:bg-charcoal-elevated"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cinema-red/40 bg-cinema-red/15 text-cinema-red">
+              <Radio className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-bold text-warm-white">
+                  Live TV Channels
+                </h2>
+                <span className="rounded bg-cinema-red px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
+                  LIVE
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                Browse news, entertainment, regional & global broadcasts
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-cinema-red" />
+        </Link>
+
+        <Link
+          href="/live-tv?category=Live+Sports"
+          className="group flex items-center justify-between gap-4 rounded-2xl border border-border bg-charcoal/90 p-5 transition-all hover:border-cinema-red/70 hover:bg-charcoal-elevated"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gold/40 bg-gold/10 text-gold">
+              <Trophy className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-bold text-warm-white">
+                Live Sports Arena
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Jump straight to cricket, football, motorsport & live events
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-gold" />
+        </Link>
+      </section>
+
+      <HomeSearchSpotlight popularSearches={popularSearches} />
 
       <GenreExploreStrip genres={genres} countries={countries} />
     </div>

@@ -57,7 +57,7 @@ export default async function MovieDetailPage({
     details = await service.getDetails(subjectId);
   } catch {
     return (
-      <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
+      <div className="mx-auto max-w-[1400px] px-4 py-12 md:px-8">
         <ErrorState
           title="Movie details unavailable"
           description="This title could not be found or the catalog provider is currently unavailable."
@@ -96,7 +96,7 @@ export default async function MovieDetailPage({
   const playable = mediaBundle ? mediaBundle.streams.length > 0 : details.hasResource;
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-10 px-4 py-6 md:space-y-12 md:px-8 md:py-10">
+    <div className="mx-auto max-w-[1400px] space-y-10 px-4 py-6 md:space-y-12 md:px-8 md:py-10">
       <TitleDetailHero
         details={details}
         playable={playable}

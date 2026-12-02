@@ -191,24 +191,30 @@ export function DiscoverCatalogClient({
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-8 px-4 py-8 md:px-8 md:py-12">
+    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
-            {filters.section
-              ? filters.section
-              : filters.view === "trending"
-              ? "Trending Catalog"
-              : filters.type === "movie"
-              ? "Discover Movies"
-              : filters.type === "series"
-              ? "Discover TV Series"
-              : "Discover Catalog"}
-          </h1>
-          <p className="text-sm text-muted">
-            Filter curated homepage collections and live trending releases by type, genre, and country.
-          </p>
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-7 w-1.5 shrink-0 rounded-full bg-cinema-red"
+          />
+          <div className="space-y-1.5">
+            <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
+              {filters.section
+                ? filters.section
+                : filters.view === "trending"
+                ? "Trending Catalog"
+                : filters.type === "movie"
+                ? "Discover Movies"
+                : filters.type === "series"
+                ? "Discover TV Series"
+                : "Discover Catalog"}
+            </h1>
+            <p className="text-sm text-muted">
+              Filter curated homepage collections and live trending releases by type, genre, and country.
+            </p>
+          </div>
         </div>
 
         <Link

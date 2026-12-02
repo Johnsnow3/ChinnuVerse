@@ -40,11 +40,16 @@ export function LibraryTabsHeader({
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
-              {title}
-            </h1>
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-7 w-1.5 shrink-0 rounded-full bg-cinema-red"
+          />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
+                {title}
+              </h1>
             {user ? (
               <Badge
                 variant={
@@ -76,6 +81,7 @@ export function LibraryTabsHeader({
             )}
           </div>
           <p className="text-sm text-muted">{subtitle}</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
