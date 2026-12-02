@@ -45,10 +45,10 @@ export default async function HomePage() {
     return (
       <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
         <ErrorState
-          title="Catalog providers are temporarily unreachable"
-          description="Both MovieBox and JSMovieBox failed to respond. Please check your connection or retry shortly."
-          secondaryHref="/discover"
-          secondaryLabel="Try Discover"
+          title="Catalog service temporarily unreachable"
+          description="Unable to load live titles right now. Please check your connection or retry shortly."
+          secondaryHref="/"
+          secondaryLabel="Retry Home"
         />
       </div>
     );

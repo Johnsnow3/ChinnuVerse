@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
   let providers:
     | Record<
-        "moviebox" | "jsmoviebox",
+        "jsmoviebox",
         { reachable: boolean; latencyMs?: number; statusCode?: number }
       >
     | undefined;
@@ -56,11 +56,6 @@ export async function GET(request: NextRequest) {
       probeSupabaseAuth(),
     ]);
     providers = {
-      moviebox: {
-        reachable: probed.moviebox.healthy,
-        latencyMs: probed.moviebox.latencyMs,
-        statusCode: probed.moviebox.statusCode,
-      },
       jsmoviebox: {
         reachable: probed.jsmoviebox.healthy,
         latencyMs: probed.jsmoviebox.latencyMs,
@@ -70,7 +65,7 @@ export async function GET(request: NextRequest) {
     if (envDiag.supabaseConfigured) {
       supabaseHealth = sbProbe;
     }
-    if (!probed.moviebox.healthy && !probed.jsmoviebox.healthy) {
+    if (!probed.jsmoviebox.healthy) {
       overallStatus = "degraded";
     }
   }
@@ -86,10 +81,6 @@ export async function GET(request: NextRequest) {
         ...envDiag,
         cache: diagnostics.cache,
         circuits: {
-          moviebox: {
-            state: diagnostics.circuits.moviebox.state,
-            consecutiveFailures: diagnostics.circuits.moviebox.consecutiveFailures,
-          },
           jsmoviebox: {
             state: diagnostics.circuits.jsmoviebox.state,
             consecutiveFailures: diagnostics.circuits.jsmoviebox.consecutiveFailures,

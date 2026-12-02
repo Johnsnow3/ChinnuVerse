@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getProviderPrioritySettings } from "@/lib/providers/priority-settings";
+import { isCurrentRequestAdmin } from "@/lib/admin/auth";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { validateAllowedMediaUrl, redactEndpointLabel } from "@/lib/security/url-guard";
@@ -95,8 +95,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { subjectId, detailPath, season, episode, quality } = parsed.data;
-  const activePrimaryProvider = (await getProviderPrioritySettings())
-    .primaryProvider;
+  const activePrimaryProvider = "jsmoviebox" as const;
 
   const siteCfg = await getPublicSiteConfig();
   if (!siteCfg.featureFlags.downloads_enabled) {
@@ -107,6 +106,7 @@ export async function POST(request: NextRequest) {
   }
 
   const service = getMovieProviderService();
+  const isAdmin = await isCurrentRequestAdmin();
 
   try {
     const [details, bundle] = await Promise.all([
@@ -167,24 +167,29 @@ export async function POST(request: NextRequest) {
       match.label
     );
 
-    return NextResponse.json(
-      {
-        authorized: true,
-        provider: bundle.provider,
-        fallbackUsed: false,
-        endpointLabel: redactEndpointLabel(deliveryUrl),
-        filename,
-        qualityLabel: match.label,
-        format: match.format,
-        sizeBytes: match.sizeBytes,
-        deliveryUrl,
+    const baseResponse = {
+      authorized: true,
+      filename,
+      qualityLabel: match.label,
+      format: match.format,
+      sizeBytes: match.sizeBytes,
+      deliveryUrl,
+    };
+
+    const payload = isAdmin
+      ? {
+          ...baseResponse,
+          provider: bundle.provider,
+          fallbackUsed: false,
+          endpointLabel: redactEndpointLabel(deliveryUrl),
+        }
+      : baseResponse;
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "private, no-store, max-age=0",
       },
-      {
-        headers: {
-          "Cache-Control": "private, no-store, max-age=0",
-        },
-      }
-    );
+    });
   } catch {
     return NextResponse.json(
       { error: "Unable to authorize or prepare download right now." },

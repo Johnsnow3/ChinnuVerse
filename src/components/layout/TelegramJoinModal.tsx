@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Send, Sparkles, X, ExternalLink, MessageCircle } from "lucide-react";
 import { ChinnuVerseLogo } from "@/components/brand/ChinnuVerseLogo";
 import { Badge } from "@/components/ui/Badge";
@@ -22,6 +22,18 @@ export function TelegramJoinModal({
   defaultOpenForTest?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpenForTest);
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    try {
+      localStorage.setItem(STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
 
   useEffect(() => {
     if (!defaultOpenForTest) {
@@ -44,23 +56,69 @@ export function TelegramJoinModal({
 
   useEffect(() => {
     if (!open) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const scrollY = window.scrollY;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+
+    closeButtonRef.current?.focus({ preventScroll: true });
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         dismiss();
+        return;
+      }
+      if (e.key === "Tab" && dialogPanelRef.current) {
+        const focusables = dialogPanelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
 
-  function dismiss() {
-    setOpen(false);
-    try {
-      localStorage.setItem(STORAGE_KEY, "1");
-    } catch {
-      // Ignore storage failures
-    }
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      if (typeof window.scrollTo === "function") {
+        window.scrollTo(0, scrollY);
+      }
+      previousFocusRef.current?.focus?.();
+    };
+  }, [open, dismiss]);
 
   if (!open) return null;
 
@@ -69,12 +127,15 @@ export function TelegramJoinModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="telegram-banner-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/85 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden overscroll-contain touch-none bg-midnight/85 p-4 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget) dismiss();
       }}
     >
-      <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-cinema-red/40 bg-charcoal p-6 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.95),0_0_40px_-10px_rgba(201,29,46,0.35)] md:p-8">
+      <div
+        ref={dialogPanelRef}
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain touch-pan-y rounded-2xl border border-cinema-red/40 bg-charcoal p-6 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.95),0_0_40px_-10px_rgba(201,29,46,0.35)] md:p-8"
+      >
         {/* Subtle Cinema Red top glow */}
         <div
           aria-hidden="true"
@@ -82,16 +143,20 @@ export function TelegramJoinModal({
         />
 
         <button
+          ref={closeButtonRef}
           type="button"
           aria-label="Close Telegram banner"
-          onClick={dismiss}
-          className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-midnight/80 text-muted transition-colors hover:border-border-strong hover:text-warm-white cursor-pointer"
+          onClick={(e) => {
+            e.stopPropagation();
+            dismiss();
+          }}
+          className="absolute right-3.5 top-3.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-midnight/90 text-muted transition-colors hover:border-warm-white/40 hover:text-warm-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cinema-red cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <div className="relative space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="relative z-10 space-y-5">
+          <div className="flex flex-wrap items-center gap-2 pr-12">
             <Badge variant="gold">
               <Sparkles className="h-3 w-3" />
               Official Telegram Community
@@ -119,7 +184,6 @@ export function TelegramJoinModal({
               href={BRAND.telegramChannelUrl}
               target="_blank"
               rel="noreferrer"
-              onClick={dismiss}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-cinema-red px-5 text-sm font-semibold text-warm-white shadow-[var(--cv-shadow-red-glow)] transition-colors hover:bg-cinema-red-hover"
             >
               <Send className="h-4 w-4" />

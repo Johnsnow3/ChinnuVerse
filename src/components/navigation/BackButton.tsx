@@ -33,17 +33,9 @@ export function BackButton({
   ariaLabel,
   className,
 }: BackButtonProps) {
-  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (hasSameOriginHistory()) {
-      e.preventDefault();
-      window.history.back();
-    }
-  };
-
   return (
     <Link
-      href={fallbackHref}
-      onClick={handleClick}
+      href={fallbackHref || "/"}
       aria-label={ariaLabel || label}
       className={cn(
         "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-strong bg-charcoal/90 px-3 py-1.5 text-xs font-medium text-warm-white transition-colors hover:border-cinema-red/60 hover:bg-charcoal-elevated cursor-pointer",

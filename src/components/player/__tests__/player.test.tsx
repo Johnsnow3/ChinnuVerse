@@ -627,7 +627,7 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
     });
   });
 
-  it("renders Back button using same-site history or detailHref fallback, and hides top nav strip during fullscreen", async () => {
+  it("renders a single Back button to Home (no history.back, no duplicate overlay Back, no public source label), and hides top nav strip during fullscreen", async () => {
     const backSpy = vi.fn();
     Object.defineProperty(window.history, "length", {
       configurable: true,
@@ -650,13 +650,17 @@ describe("CinemaPlayerShell Netflix-Level Playback Suite", () => {
       </ToastProvider>
     );
 
-    const backLink = screen.getByRole("link", { name: "Back" });
-    expect(backLink.getAttribute("href")).toBe(
-      "/movie/moviebox/5390197429792821032"
-    );
+    const backLinks = screen.getAllByRole("link", { name: /Back/i });
+    expect(backLinks.length).toBe(1);
+    expect(backLinks[0]?.getAttribute("href")).toBe("/");
+    expect(screen.queryByLabelText("Back to title details")).toBeNull();
+    expect(screen.queryByText(/Source:/i)).toBeNull();
+    expect(screen.queryByText(/JSMovieBox/i)).toBeNull();
+    expect(screen.queryByText(/MovieBox/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Stream Diagnostics/i })).toBeNull();
 
-    fireEvent.click(backLink);
-    expect(backSpy).toHaveBeenCalledTimes(1);
+    fireEvent.click(backLinks[0]!);
+    expect(backSpy).not.toHaveBeenCalled();
 
     // Entering fullscreen hides page Back link cleanly so player exit fullscreen owns navigation
     fireEvent.click(screen.getByLabelText("Enter fullscreen"));

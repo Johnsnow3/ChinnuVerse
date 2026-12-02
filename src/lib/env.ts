@@ -1,47 +1,27 @@
 import { z } from "zod";
 
-export const CANONICAL_MOVIEBOX_API_BASE_URL = "https://movieboxapi.vercel.app";
 export const CANONICAL_JSMOVIEBOX_API_BASE_URL = "https://jsmovieboxapi.vercel.app";
 
-const NON_API_OR_SWAPPED_HOSTS: Record<"moviebox" | "jsmoviebox", Map<string, string>> = {
-  jsmoviebox: new Map([
-    [
-      "https://jsmoviebox.vercel.app",
-      "JSMOVIEBOX_API_BASE_URL pointed to https://jsmoviebox.vercel.app (HTTP 404 DEPLOYMENT_NOT_FOUND); resolved to verified https://jsmovieboxapi.vercel.app.",
-    ],
-    [
-      "https://moviebox.vercel.app",
-      "JSMOVIEBOX_API_BASE_URL pointed to HTML frontend https://moviebox.vercel.app; resolved to verified https://jsmovieboxapi.vercel.app.",
-    ],
-    [
-      "https://movieboxapi.vercel.app",
-      "JSMOVIEBOX_API_BASE_URL pointed to MovieBox host https://movieboxapi.vercel.app; separated to verified https://jsmovieboxapi.vercel.app to prevent silent provider mixing.",
-    ],
-  ]),
-  moviebox: new Map([
-    [
-      "https://moviebox.vercel.app",
-      "MOVIEBOX_API_BASE_URL pointed to HTML frontend https://moviebox.vercel.app; resolved to verified https://movieboxapi.vercel.app.",
-    ],
-    [
-      "https://jsmoviebox.vercel.app",
-      "MOVIEBOX_API_BASE_URL pointed to dead host https://jsmoviebox.vercel.app; resolved to verified https://movieboxapi.vercel.app.",
-    ],
-    [
-      "https://jsmovieboxapi.vercel.app",
-      "MOVIEBOX_API_BASE_URL pointed to JSMovieBox host https://jsmovieboxapi.vercel.app; separated to verified https://movieboxapi.vercel.app.",
-    ],
-  ]),
-};
+const INVALID_OR_LEGACY_JSMOVIEBOX_HOSTS = new Map<string, string>([
+  [
+    "https://jsmoviebox.vercel.app",
+    "JSMOVIEBOX_API_BASE_URL pointed to https://jsmoviebox.vercel.app (HTTP 404 DEPLOYMENT_NOT_FOUND); resolved to verified https://jsmovieboxapi.vercel.app.",
+  ],
+  [
+    "https://moviebox.vercel.app",
+    "JSMOVIEBOX_API_BASE_URL pointed to HTML frontend https://moviebox.vercel.app; resolved to verified https://jsmovieboxapi.vercel.app.",
+  ],
+  [
+    "https://movieboxapi.vercel.app",
+    "JSMOVIEBOX_API_BASE_URL pointed to disabled MovieBox host https://movieboxapi.vercel.app; resolved to verified JSMovieBox API https://jsmovieboxapi.vercel.app.",
+  ],
+]);
 
-function resolveProviderEndpoint(
-  kind: "moviebox" | "jsmoviebox",
-  rawValue?: string
-): { url: string; warning?: string } {
-  const canonical =
-    kind === "jsmoviebox"
-      ? CANONICAL_JSMOVIEBOX_API_BASE_URL
-      : CANONICAL_MOVIEBOX_API_BASE_URL;
+function resolveJsMovieBoxEndpoint(rawValue?: string): {
+  url: string;
+  warning?: string;
+} {
+  const canonical = CANONICAL_JSMOVIEBOX_API_BASE_URL;
   const trimmed = (rawValue || "").trim();
   if (!trimmed) return { url: canonical };
 
@@ -51,12 +31,12 @@ function resolveProviderEndpoint(
   } catch {
     return {
       url: canonical,
-      warning: `${kind.toUpperCase()}_API_BASE_URL was invalid; using ${canonical}.`,
+      warning: `JSMOVIEBOX_API_BASE_URL was invalid; using ${canonical}.`,
     };
   }
 
   const origin = parsed.origin.toLowerCase();
-  const mismatchWarning = NON_API_OR_SWAPPED_HOSTS[kind].get(origin);
+  const mismatchWarning = INVALID_OR_LEGACY_JSMOVIEBOX_HOSTS.get(origin);
   if (mismatchWarning) {
     return { url: canonical, warning: mismatchWarning };
   }
@@ -73,10 +53,6 @@ const serverEnvSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   APP_BASE_URL: z.string().url().default("http://localhost:3000"),
-  MOVIEBOX_API_BASE_URL: z
-    .string()
-    .url()
-    .default(CANONICAL_MOVIEBOX_API_BASE_URL),
   JSMOVIEBOX_API_BASE_URL: z
     .string()
     .url()
@@ -100,23 +76,21 @@ export function getServerEnv(): ServerEnv {
   }
   if (cachedEnv) return cachedEnv;
 
-  const resolvedMovieBox = resolveProviderEndpoint(
-    "moviebox",
-    process.env.MOVIEBOX_API_BASE_URL
-  );
-  const resolvedJsMovieBox = resolveProviderEndpoint(
-    "jsmoviebox",
+  const resolvedJsMovieBox = resolveJsMovieBoxEndpoint(
     process.env.JSMOVIEBOX_API_BASE_URL
   );
-  cachedWarnings = [
-    ...(resolvedJsMovieBox.warning ? [resolvedJsMovieBox.warning] : []),
-    ...(resolvedMovieBox.warning ? [resolvedMovieBox.warning] : []),
-  ];
+  const warnings: string[] = [];
+  if (resolvedJsMovieBox.warning) warnings.push(resolvedJsMovieBox.warning);
+  if ((process.env.MOVIEBOX_API_BASE_URL || "").trim()) {
+    warnings.push(
+      "MOVIEBOX_API_BASE_URL is ignored because ChinnuVerse enforces JSMovieBox API exclusively."
+    );
+  }
+  cachedWarnings = warnings;
 
   const parsed = serverEnvSchema.safeParse({
     NODE_ENV: process.env.NODE_ENV,
     APP_BASE_URL: process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-    MOVIEBOX_API_BASE_URL: resolvedMovieBox.url,
     JSMOVIEBOX_API_BASE_URL: resolvedJsMovieBox.url,
     SUPABASE_URL: process.env.SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -179,10 +153,11 @@ export function getSafeEnvDiagnostics() {
   const sb = getResolvedSupabaseConfig();
   return {
     environment: env.NODE_ENV,
+    primaryProvider: "jsmoviebox" as const,
+    singleProviderMode: true,
     primaryProviderConfigured: Boolean(env.JSMOVIEBOX_API_BASE_URL),
-    fallbackProviderConfigured: Boolean(env.MOVIEBOX_API_BASE_URL),
+    fallbackProviderConfigured: false,
     jsmovieboxHost: new URL(env.JSMOVIEBOX_API_BASE_URL).origin,
-    movieboxHost: new URL(env.MOVIEBOX_API_BASE_URL).origin,
     configWarnings: [...cachedWarnings],
     supabaseConfigured: sb.configured,
     supabaseServiceRoleConfigured: sb.hasServiceRoleKey,

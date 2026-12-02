@@ -90,7 +90,6 @@ export async function POST(request: NextRequest) {
     targetType: "providers",
     targetId: "healthcheck",
     safeMetadata: {
-      movieboxHealthy: probeResult.moviebox.healthy,
       jsmovieboxHealthy: probeResult.jsmoviebox.healthy,
     },
     adminClient: auth.adminClient,

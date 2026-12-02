@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getServerEnv } from "@/lib/env";
+import {
+  CANONICAL_JSMOVIEBOX_API_BASE_URL,
+  getServerEnv,
+} from "@/lib/env";
 import { recordProviderEvent } from "@/lib/observability/logger";
 import type {
   MediaResolutionBundle,
@@ -17,22 +20,17 @@ import type {
 } from "@/types/provider";
 import { METADATA_TTL_MS, MetadataTtlCache, type CacheStats } from "./cache";
 import { ProviderCircuitBreaker, type CircuitSnapshot } from "./circuit-breaker";
-import { JSMovieBoxProvider, MovieBoxProvider } from "./moviebox-adapter";
+import { JSMovieBoxProvider } from "./moviebox-adapter";
 import { ProviderUpstreamError } from "./http";
 import { deduplicateCards } from "./normalizer";
-import {
-  getOtherProvider,
-  getProviderPrioritySettings,
-  recordProviderProbeResult,
-} from "./priority-settings";
+import { recordProviderProbeResult } from "./priority-settings";
 
 export interface ProviderServiceConfig {
   primary?: MovieProvider;
-  fallback?: MovieProvider;
+  jsmoviebox?: MovieProvider;
   providers?: Partial<Record<ProviderKey, MovieProvider>>;
-  priorityResolver?: () => Promise<ProviderKey> | ProviderKey;
   cache?: MetadataTtlCache;
-  breakers?: Record<ProviderKey, ProviderCircuitBreaker>;
+  breakers?: Partial<Record<ProviderKey, ProviderCircuitBreaker>>;
 }
 
 export class AllProvidersFailedError extends Error {
@@ -50,53 +48,28 @@ function makeRequestId(): string {
 }
 
 export class MovieProviderService {
-  private readonly providers: Record<ProviderKey, MovieProvider>;
-  private readonly priorityResolver: () => Promise<ProviderKey> | ProviderKey;
+  private readonly provider: MovieProvider;
   private readonly cache: MetadataTtlCache;
-  private readonly breakers: Record<ProviderKey, ProviderCircuitBreaker>;
+  private readonly breaker: ProviderCircuitBreaker;
   private readonly inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: ProviderServiceConfig = {}) {
-    const needEnv =
-      !(config.providers?.moviebox ?? config.primary) ||
-      !(config.providers?.jsmoviebox ?? config.fallback);
-    const env = needEnv ? getServerEnv() : null;
-    this.providers = {
-      moviebox:
-        config.providers?.moviebox ??
-        config.primary ??
-        new MovieBoxProvider(
-          env?.MOVIEBOX_API_BASE_URL || "https://movieboxapi.vercel.app"
-        ),
-      jsmoviebox:
-        config.providers?.jsmoviebox ??
-        config.fallback ??
-        new JSMovieBoxProvider(
-          env?.JSMOVIEBOX_API_BASE_URL || "https://jsmovieboxapi.vercel.app"
-        ),
-    };
-    this.priorityResolver =
-      config.priorityResolver ??
-      (async () => (await getProviderPrioritySettings()).primaryProvider);
+    const customProvider =
+      config.providers?.jsmoviebox ?? config.jsmoviebox ?? config.primary;
+    const env = customProvider ? null : getServerEnv();
+    this.provider =
+      customProvider ??
+      new JSMovieBoxProvider(
+        env?.JSMOVIEBOX_API_BASE_URL || CANONICAL_JSMOVIEBOX_API_BASE_URL
+      );
     this.cache = config.cache ?? new MetadataTtlCache(400);
-    this.breakers = config.breakers ?? {
-      moviebox: new ProviderCircuitBreaker("moviebox", 3, 30_000),
-      jsmoviebox: new ProviderCircuitBreaker("jsmoviebox", 3, 30_000),
-    };
+    this.breaker =
+      config.breakers?.jsmoviebox ??
+      new ProviderCircuitBreaker("jsmoviebox", 10, 15_000);
   }
 
-  private async resolveOrder(
-    preferred?: ProviderKey
-  ): Promise<[ProviderKey, ProviderKey]> {
-    if (preferred) {
-      return [preferred, getOtherProvider(preferred)];
-    }
-    const primary = await this.priorityResolver();
-    return [primary, getOtherProvider(primary)];
-  }
-
-  async getPriorityOrder(): Promise<[ProviderKey, ProviderKey]> {
-    return this.resolveOrder();
+  async getPriorityOrder(): Promise<["jsmoviebox"]> {
+    return ["jsmoviebox"];
   }
 
   private async executeWithFallback<T>(options: {
@@ -110,12 +83,9 @@ export class MovieProviderService {
     attachMeta?: (val: T, provider: ProviderKey, fallbackUsed: boolean) => T;
   }): Promise<T> {
     const requestId = makeRequestId();
-    const order = await this.resolveOrder(options.preferredProvider);
-    const activeOrder: ProviderKey[] = options.primaryOnly
-      ? [order[0]]
-      : [order[0], order[1]];
+    const key: ProviderKey = "jsmoviebox";
     const resolvedCacheKey = options.cacheKey
-      ? `${activeOrder.join(">")}:${options.cacheKey}`
+      ? `jsmoviebox-v2:${options.cacheKey}`
       : undefined;
 
     if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
@@ -130,108 +100,74 @@ export class MovieProviderService {
     }
 
     const workPromise = (async (): Promise<T> => {
-      const errors: Array<{ provider: ProviderKey; error: string }> = [];
-
-      for (let idx = 0; idx < activeOrder.length; idx++) {
-        const key = activeOrder[idx]!;
-        const provider = this.providers[key];
-        const breaker = this.breakers[key];
-        const fallbackUsed = idx > 0;
-
-        if (!breaker.canAttempt()) {
-          const msg = "Circuit breaker open";
-          errors.push({ provider: key, error: msg });
-          recordProviderEvent({
-            requestId,
-            provider: key,
-            routeKey: options.routeKey,
-            status: "circuit_open",
-            latencyMs: 0,
-            fallbackUsed,
-            cacheHit: false,
-            error: msg,
-          });
-          continue;
-        }
-
-        const started = Date.now();
-        try {
-          const rawResult = await options.run(provider);
-          const latencyMs = Date.now() - started;
-
-          // If fallback is allowed and primary returned empty playable data, try secondary next
-          if (
-            !options.primaryOnly &&
-            idx === 0 &&
-            options.shouldFallbackOnResult &&
-            options.shouldFallbackOnResult(rawResult)
-          ) {
-            errors.push({
-              provider: key,
-              error: "Empty playable result from primary provider",
-            });
-            recordProviderEvent({
-              requestId,
-              provider: key,
-              routeKey: options.routeKey,
-              status: "error",
-              latencyMs,
-              fallbackUsed,
-              cacheHit: false,
-              error: "Empty playable result from primary provider",
-            });
-            continue;
-          }
-
-          breaker.recordSuccess();
-          recordProviderEvent({
-            requestId,
-            provider: key,
-            routeKey: options.routeKey,
-            status: "success",
-            statusCode: 200,
-            latencyMs,
-            fallbackUsed,
-            cacheHit: false,
-          });
-
-          const finalResult = options.attachMeta
-            ? options.attachMeta(rawResult, key, fallbackUsed)
-            : rawResult;
-
-          if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
-            this.cache.set(resolvedCacheKey, finalResult, options.ttlMs);
-          }
-
-          return finalResult;
-        } catch (err) {
-          const latencyMs = Date.now() - started;
-          const message = err instanceof Error ? err.message : "Provider error";
-          const statusCode =
-            err instanceof ProviderUpstreamError ? err.statusCode : undefined;
-
-          breaker.recordFailure(message);
-          errors.push({ provider: key, error: message });
-          recordProviderEvent({
-            requestId,
-            provider: key,
-            routeKey: options.routeKey,
-            status: "error",
-            statusCode,
-            latencyMs,
-            fallbackUsed,
-            cacheHit: false,
-            error: message,
-          });
-        }
+      if (!this.breaker.canAttempt()) {
+        const msg = "Circuit breaker open for JSMovieBox primary API";
+        recordProviderEvent({
+          requestId,
+          provider: key,
+          routeKey: options.routeKey,
+          status: "circuit_open",
+          latencyMs: 0,
+          fallbackUsed: false,
+          cacheHit: false,
+          error: msg,
+        });
+        throw new AllProvidersFailedError(
+          `JSMovieBox primary API circuit open for ${options.routeKey}`,
+          [{ provider: key, error: msg }]
+        );
       }
 
-      throw new AllProvidersFailedError(
-        options.primaryOnly
-          ? `Primary provider (${activeOrder[0]}) failed for ${options.routeKey}`
-          : `All providers failed for ${options.routeKey}`,
-        errors
-      );
+      const started = Date.now();
+      try {
+        const rawResult = await options.run(this.provider);
+        const latencyMs = Date.now() - started;
+
+        this.breaker.recordSuccess();
+        recordProviderEvent({
+          requestId,
+          provider: key,
+          routeKey: options.routeKey,
+          status: "success",
+          statusCode: 200,
+          latencyMs,
+          fallbackUsed: false,
+          cacheHit: false,
+        });
+
+        const finalResult = options.attachMeta
+          ? options.attachMeta(rawResult, key, false)
+          : rawResult;
+
+        if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
+          this.cache.set(resolvedCacheKey, finalResult, options.ttlMs);
+        }
+
+        return finalResult;
+      } catch (err) {
+        const latencyMs = Date.now() - started;
+        const message = err instanceof Error ? err.message : "Provider error";
+        const statusCode =
+          err instanceof ProviderUpstreamError ? err.statusCode : undefined;
+
+        this.breaker.recordFailure(message);
+        recordProviderEvent({
+          requestId,
+          provider: key,
+          routeKey: options.routeKey,
+          status: "error",
+          statusCode,
+          latencyMs,
+          fallbackUsed: false,
+          cacheHit: false,
+          error: message,
+        });
+
+        throw new AllProvidersFailedError(
+          `JSMovieBox primary API failed for ${options.routeKey}`,
+          [{ provider: key, error: message }]
+        );
+      }
     })();
 
     if (resolvedCacheKey && options.ttlMs && options.ttlMs > 0) {
@@ -310,8 +246,7 @@ export class MovieProviderService {
     hasMore: boolean;
   }> {
     const safePage = Math.max(1, page);
-    const order = await this.resolveOrder();
-    const cacheKey = `${order.join(">")}:indian-movies:${safePage}:${perPage}`;
+    const cacheKey = `jsmoviebox-v2:indian-movies:${safePage}:${perPage}`;
     const cached = this.cache.get<{ items: MovieCard[]; hasMore: boolean }>(
       cacheKey
     );
@@ -560,9 +495,14 @@ export class MovieProviderService {
     key: ProviderKey,
     adminClient?: SupabaseClient | null
   ): Promise<ProviderHealthStatus> {
-    const status = await this.providers[key].healthcheck();
+    if (key !== "jsmoviebox") {
+      throw new Error(
+        "MovieBox provider is disabled. ChinnuVerse uses JSMovieBox API exclusively."
+      );
+    }
+    const status = await this.provider.healthcheck();
     if (status.healthy) {
-      this.breakers[key].recordSuccess();
+      this.breaker.recordSuccess();
     }
     recordProviderEvent({
       requestId: makeRequestId(),
@@ -576,7 +516,7 @@ export class MovieProviderService {
       error: status.error,
     });
     await recordProviderProbeResult(status, {
-      circuitState: this.breakers[key].snapshot().state,
+      circuitState: this.breaker.snapshot().state,
       adminClient,
     });
     return status;
@@ -584,23 +524,23 @@ export class MovieProviderService {
 
   async probeProviders(
     adminClient?: SupabaseClient | null
-  ): Promise<Record<ProviderKey, ProviderHealthStatus>> {
-    const [moviebox, jsmoviebox] = await Promise.all([
-      this.probeProvider("moviebox", adminClient),
-      this.probeProvider("jsmoviebox", adminClient),
-    ]);
-    return { moviebox, jsmoviebox };
+  ): Promise<{ jsmoviebox: ProviderHealthStatus }> {
+    const jsmoviebox = await this.probeProvider("jsmoviebox", adminClient);
+    return { jsmoviebox };
   }
 
   getDiagnostics(): {
     cache: CacheStats;
-    circuits: Record<ProviderKey, CircuitSnapshot>;
+    singleProviderMode: true;
+    primaryProvider: "jsmoviebox";
+    circuits: { jsmoviebox: CircuitSnapshot };
   } {
     return {
       cache: this.cache.stats(),
+      singleProviderMode: true,
+      primaryProvider: "jsmoviebox",
       circuits: {
-        moviebox: this.breakers.moviebox.snapshot(),
-        jsmoviebox: this.breakers.jsmoviebox.snapshot(),
+        jsmoviebox: this.breaker.snapshot(),
       },
     };
   }

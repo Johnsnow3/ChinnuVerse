@@ -15,13 +15,13 @@ const MARK_SIZE = {
 } as const;
 
 const WORDMARK_MARK_SIZE = {
-  sm: "h-6 w-auto",
+  sm: "h-5 min-[360px]:h-6 w-auto",
   md: "h-7 w-auto",
   lg: "h-9 sm:h-11 w-auto",
 } as const;
 
 const WORDMARK_TEXT = {
-  sm: "text-xl",
+  sm: "text-lg min-[360px]:text-xl",
   md: "text-2xl",
   lg: "text-3xl sm:text-4xl",
 } as const;

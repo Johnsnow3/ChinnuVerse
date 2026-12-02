@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { getProviderPrioritySettings } from "@/lib/providers/priority-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +11,5 @@ export default async function WatchShortRedirect({
   if (providerKey === "moviebox" || providerKey === "jsmoviebox") {
     redirect("/discover");
   }
-  const { primaryProvider } = await getProviderPrioritySettings();
-  redirect(`/watch/${encodeURIComponent(primaryProvider)}/${encodeURIComponent(providerKey)}`);
+  redirect(`/watch/jsmoviebox/${encodeURIComponent(providerKey)}`);
 }

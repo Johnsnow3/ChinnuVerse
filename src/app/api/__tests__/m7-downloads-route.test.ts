@@ -2,12 +2,12 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../downloads/prepare/route";
 import * as serviceMod from "@/lib/providers/service";
-import * as priorityMod from "@/lib/providers/priority-settings";
+import * as authMod from "@/lib/admin/auth";
 import type { MediaResolutionBundle, TitleDetails } from "@/types/media";
 
 const MOCK_DETAILS: TitleDetails = {
-  id: "moviebox:5390197429792821032",
-  provider: "moviebox",
+  id: "jsmoviebox:5390197429792821032",
+  provider: "jsmoviebox",
   providerId: "5390197429792821032",
   subjectId: "5390197429792821032",
   detailPath: "titanic-m7a9yt0abq6",
@@ -23,7 +23,7 @@ const MOCK_DETAILS: TitleDetails = {
 };
 
 const MOCK_BUNDLE: MediaResolutionBundle = {
-  provider: "moviebox",
+  provider: "jsmoviebox",
   subjectId: "5390197429792821032",
   detailPath: "titanic-m7a9yt0abq6",
   season: 0,
@@ -39,7 +39,7 @@ const MOCK_BUNDLE: MediaResolutionBundle = {
       format: "MP4",
       codec: "h264",
       sizeBytes: 874_797_261,
-      url: "https://proxy.cinemind.name.ng/api/proxy-download?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4%3Fsign%3Dtok&name=Movie&quality=480p",
+      url: "https://proxy.fastdevelopers.in/api/proxy-download?url=https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4%3Fsign%3Dtok&name=Movie&quality=480p",
       vipLocked: false,
       isAvailable: true,
     },
@@ -130,15 +130,7 @@ describe("POST /api/downloads/prepare", () => {
     expect(body.deliveryUrl).toContain("name=Titanic_1997_480p");
   });
 
-  it("enforces configured primary provider (jsmoviebox) with allowFallback=false even if stale provider param is passed", async () => {
-    vi.spyOn(priorityMod, "getProviderPrioritySettings").mockResolvedValue({
-      primaryProvider: "jsmoviebox",
-      secondaryProvider: "moviebox",
-      updatedAt: null,
-      updatedBy: null,
-      source: "default",
-    });
-
+  it("enforces JSMovieBox-only preparation, strips provider diagnostics for non-admins, and exposes them to admins", async () => {
     const encodedSignedInner = "https%3A%2F%2Fbcdnw.hakunaymatata.com%2Fresource%2Fvid.mp4%3Fsign%3DAbC%2B123%3D%3D%26t%3D1796060558";
     const jsBundle: MediaResolutionBundle = {
       ...MOCK_BUNDLE,
@@ -163,7 +155,8 @@ describe("POST /api/downloads/prepare", () => {
       getMediaBundle: getMediaBundleSpy,
     } as unknown as serviceMod.MovieProviderService);
 
-    const res = await POST(
+    vi.spyOn(authMod, "isCurrentRequestAdmin").mockResolvedValueOnce(false);
+    const guestRes = await POST(
       new NextRequest("http://localhost:3000/api/downloads/prepare", {
         method: "POST",
         body: JSON.stringify({
@@ -175,7 +168,7 @@ describe("POST /api/downloads/prepare", () => {
       })
     );
 
-    expect(res.status).toBe(200);
+    expect(guestRes.status).toBe(200);
     expect(getDetailsSpy).toHaveBeenCalledWith("5390197429792821032", "jsmoviebox");
     expect(getMediaBundleSpy).toHaveBeenCalledWith({
       subjectId: "5390197429792821032",
@@ -185,13 +178,29 @@ describe("POST /api/downloads/prepare", () => {
       preferredProvider: "jsmoviebox",
       allowFallback: false,
     });
-    const body = await res.json();
-    expect(body.provider).toBe("jsmoviebox");
-    expect(body.fallbackUsed).toBe(false);
-    expect(body.deliveryUrl).toContain("proxy.fastdevelopers.in");
-    expect(body.deliveryUrl).toContain(`url=${encodedSignedInner}`);
-    expect(body.deliveryUrl).toContain("name=Titanic_1997_480p");
-    expect(body.endpointLabel).toBe(
+    const guestBody = await guestRes.json();
+    expect(guestBody.authorized).toBe(true);
+    expect(guestBody.provider).toBeUndefined();
+    expect(guestBody.fallbackUsed).toBeUndefined();
+    expect(guestBody.endpointLabel).toBeUndefined();
+    expect(guestBody.deliveryUrl).toContain("proxy.fastdevelopers.in");
+    expect(guestBody.deliveryUrl).toContain(`url=${encodedSignedInner}`);
+    expect(guestBody.deliveryUrl).toContain("name=Titanic_1997_480p");
+
+    vi.spyOn(authMod, "isCurrentRequestAdmin").mockResolvedValueOnce(true);
+    const adminRes = await POST(
+      new NextRequest("http://localhost:3000/api/downloads/prepare", {
+        method: "POST",
+        body: JSON.stringify({
+          subjectId: "5390197429792821032",
+          detailPath: "titanic-m7a9yt0abq6",
+          quality: 480,
+        }),
+      })
+    );
+    const adminBody = await adminRes.json();
+    expect(adminBody.provider).toBe("jsmoviebox");
+    expect(adminBody.endpointLabel).toBe(
       "https://proxy.fastdevelopers.in/api/proxy-download"
     );
   });

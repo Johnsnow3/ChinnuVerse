@@ -10,7 +10,6 @@ import {
 } from "@/lib/providers/priority-settings";
 import { getMovieProviderService } from "@/lib/providers/service";
 import type { ApiProviderPrioritySettings } from "@/types/admin";
-import type { ProviderKey } from "@/types/media";
 import type { ProviderHealthStatus } from "@/types/provider";
 
 async function resolveActorEmail(
@@ -30,7 +29,7 @@ async function resolveActorEmail(
 export async function buildAdminProviderPayload(options: {
   adminClient?: SupabaseClient | null;
   settings?: ApiProviderPrioritySettings;
-  probeResult?: Record<ProviderKey, ProviderHealthStatus> | null;
+  probeResult?: { jsmoviebox: ProviderHealthStatus } | null;
   forceRefresh?: boolean;
 }) {
   const service = getMovieProviderService();
@@ -53,14 +52,14 @@ export async function buildAdminProviderPayload(options: {
 
   return {
     primaryProvider: settings.primaryProvider,
-    secondaryProvider: settings.secondaryProvider,
+    secondaryProvider: null,
+    singleProviderMode: true,
     updatedAt: settings.updatedAt,
     updatedBy: settings.updatedBy,
     updatedByEmail,
     source: settings.source,
     endpoints: {
-      primaryHost: catalog[settings.primaryProvider].baseUrl,
-      fallbackHost: catalog[settings.secondaryProvider].baseUrl,
+      primaryHost: catalog.jsmoviebox.baseUrl,
     },
     providers,
     diagnostics,

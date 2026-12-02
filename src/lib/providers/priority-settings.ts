@@ -15,11 +15,10 @@ import type { ProviderHealthStatus } from "@/types/provider";
 
 export const SUPPORTED_PROVIDERS: readonly ProviderKey[] = [
   "jsmoviebox",
-  "moviebox",
 ] as const;
 
 export const DEFAULT_PRIMARY_PROVIDER: ProviderKey = "jsmoviebox";
-export const DEFAULT_SECONDARY_PROVIDER: ProviderKey = "moviebox";
+export const DEFAULT_SECONDARY_PROVIDER: ProviderKey | null = null;
 
 const PRIORITY_CACHE_TTL_MS = 10_000;
 
@@ -35,6 +34,7 @@ export class ProviderPriorityValidationError extends Error {
     public readonly code:
       | "INVALID_PROVIDER"
       | "DUPLICATE_PROVIDER"
+      | "SINGLE_PROVIDER_ENFORCED"
       | "SCHEMA_PENDING"
       | "DB_UNAVAILABLE"
       | "SAVE_FAILED" = "INVALID_PROVIDER"
@@ -45,17 +45,11 @@ export class ProviderPriorityValidationError extends Error {
 }
 
 export function isSupportedProvider(value: unknown): value is ProviderKey {
-  return value === "moviebox" || value === "jsmoviebox";
+  return value === "jsmoviebox";
 }
 
-export function getOtherProvider(provider: ProviderKey): ProviderKey {
-  return provider === "jsmoviebox" ? "moviebox" : "jsmoviebox";
-}
-
-export function getProviderCatalogMetadata(): Record<
-  ProviderKey,
-  ProviderMetadataEntry
-> {
+export function getProviderCatalogMetadata(): Record<"jsmoviebox", ProviderMetadataEntry> &
+  Partial<Record<ProviderKey, ProviderMetadataEntry>> {
   const env = getServerEnv();
   return {
     jsmoviebox: {
@@ -63,52 +57,34 @@ export function getProviderCatalogMetadata(): Record<
       name: "JSMovieBox API",
       baseUrl: new URL(env.JSMOVIEBOX_API_BASE_URL).origin,
     },
-    moviebox: {
-      id: "moviebox",
-      name: "MovieBox API",
-      baseUrl: new URL(env.MOVIEBOX_API_BASE_URL).origin,
-    },
   };
 }
 
 export function validateProviderPriorityPair(input: {
   primaryProvider: unknown;
   secondaryProvider?: unknown;
-}): { primaryProvider: ProviderKey; secondaryProvider: ProviderKey } {
-  if (!isSupportedProvider(input.primaryProvider)) {
+}): { primaryProvider: ProviderKey; secondaryProvider: null } {
+  if (input.primaryProvider !== "jsmoviebox") {
     throw new ProviderPriorityValidationError(
-      "Unsupported primary provider identifier. Must be 'jsmoviebox' or 'moviebox'.",
-      "INVALID_PROVIDER"
+      "ChinnuVerse enforces JSMovieBox API exclusively. MovieBox and provider priority switching are disabled.",
+      "SINGLE_PROVIDER_ENFORCED"
     );
   }
 
-  const expectedSecondary = getOtherProvider(input.primaryProvider);
-
   if (
     input.secondaryProvider !== undefined &&
-    input.secondaryProvider !== null
+    input.secondaryProvider !== null &&
+    input.secondaryProvider !== ""
   ) {
-    if (!isSupportedProvider(input.secondaryProvider)) {
-      throw new ProviderPriorityValidationError(
-        "Unsupported secondary provider identifier. Must be 'jsmoviebox' or 'moviebox'.",
-        "INVALID_PROVIDER"
-      );
-    }
-    if (input.secondaryProvider === input.primaryProvider) {
-      throw new ProviderPriorityValidationError(
-        "Primary and secondary providers must be distinct.",
-        "DUPLICATE_PROVIDER"
-      );
-    }
-    return {
-      primaryProvider: input.primaryProvider,
-      secondaryProvider: input.secondaryProvider,
-    };
+    throw new ProviderPriorityValidationError(
+      "Secondary/fallback providers are disabled. ChinnuVerse uses JSMovieBox API only.",
+      "SINGLE_PROVIDER_ENFORCED"
+    );
   }
 
   return {
-    primaryProvider: input.primaryProvider,
-    secondaryProvider: expectedSecondary,
+    primaryProvider: "jsmoviebox",
+    secondaryProvider: null,
   };
 }
 
@@ -130,9 +106,8 @@ function createEmptyHealthRecord(provider: ProviderKey): ApiProviderHealthRecord
   };
 }
 
-const inMemoryHealth: Record<ProviderKey, ApiProviderHealthRecord> = {
+const inMemoryHealth: Record<"jsmoviebox", ApiProviderHealthRecord> = {
   jsmoviebox: createEmptyHealthRecord("jsmoviebox"),
-  moviebox: createEmptyHealthRecord("moviebox"),
 };
 
 export function invalidateProviderPriorityCache(): void {
@@ -142,16 +117,16 @@ export function invalidateProviderPriorityCache(): void {
 export function resetProviderPriorityStateForTest(): void {
   cachedPrioritySettings = null;
   inMemoryHealth.jsmoviebox = createEmptyHealthRecord("jsmoviebox");
-  inMemoryHealth.moviebox = createEmptyHealthRecord("moviebox");
 }
 
 function getDefaultPrioritySettings(): ApiProviderPrioritySettings {
   return {
-    primaryProvider: DEFAULT_PRIMARY_PROVIDER,
-    secondaryProvider: DEFAULT_SECONDARY_PROVIDER,
+    primaryProvider: "jsmoviebox",
+    secondaryProvider: null,
+    singleProviderMode: true,
     updatedAt: null,
     updatedBy: null,
-    source: "default",
+    source: "enforced",
   };
 }
 
@@ -192,20 +167,13 @@ export async function getProviderPrioritySettings(options?: {
     }
 
     const row = data as Record<string, unknown>;
-    if (
-      !isSupportedProvider(row.primary_provider) ||
-      !isSupportedProvider(row.secondary_provider) ||
-      row.primary_provider === row.secondary_provider
-    ) {
-      return getDefaultPrioritySettings();
-    }
-
     const resolved: ApiProviderPrioritySettings = {
-      primaryProvider: row.primary_provider,
-      secondaryProvider: row.secondary_provider,
+      primaryProvider: "jsmoviebox",
+      secondaryProvider: null,
+      singleProviderMode: true,
       updatedAt: row.updated_at ? String(row.updated_at) : null,
       updatedBy: row.updated_by ? String(row.updated_by) : null,
-      source: "database",
+      source: row.primary_provider === "jsmoviebox" ? "database" : "enforced",
     };
 
     if (!options?.client) {
@@ -230,7 +198,7 @@ export async function updateProviderPriority(params: {
   auditAction?: "update_provider_priority" | "swap_provider_priority";
   onApplied?: () => void;
 }): Promise<ApiProviderPrioritySettings> {
-  const pair = validateProviderPriorityPair({
+  validateProviderPriorityPair({
     primaryProvider: params.primaryProvider,
     secondaryProvider: params.secondaryProvider,
   });
@@ -253,8 +221,8 @@ export async function updateProviderPriority(params: {
     .upsert(
       {
         id: "default",
-        primary_provider: pair.primaryProvider,
-        secondary_provider: pair.secondaryProvider,
+        primary_provider: "jsmoviebox",
+        secondary_provider: "jsmoviebox",
         updated_by: params.actorUserId,
       },
       { onConflict: "id" }
@@ -270,31 +238,17 @@ export async function updateProviderPriority(params: {
   }
 
   if (error || !data) {
-    await writeAdminAuditLog({
-      actorUserId: params.actorUserId,
-      action: `${params.auditAction ?? "update_provider_priority"}_failed`,
-      targetType: "api_provider_settings",
-      targetId: "default",
-      safeMetadata: {
-        previousPrimary: previous.primaryProvider,
-        previousSecondary: previous.secondaryProvider,
-        attemptedPrimary: pair.primaryProvider,
-        attemptedSecondary: pair.secondaryProvider,
-        actorEmail: params.actorEmail ?? null,
-        result: "failed",
-      },
-      adminClient: client,
-    });
     throw new ProviderPriorityValidationError(
-      error?.message || "Failed to save provider priority settings.",
+      error?.message || "Failed to persist JSMovieBox-only provider settings.",
       "SAVE_FAILED"
     );
   }
 
   const row = data as Record<string, unknown>;
   const updated: ApiProviderPrioritySettings = {
-    primaryProvider: pair.primaryProvider,
-    secondaryProvider: pair.secondaryProvider,
+    primaryProvider: "jsmoviebox",
+    secondaryProvider: null,
+    singleProviderMode: true,
     updatedAt: row.updated_at ? String(row.updated_at) : new Date().toISOString(),
     updatedBy: row.updated_by ? String(row.updated_by) : params.actorUserId,
     updatedByEmail: params.actorEmail ?? null,
@@ -314,9 +268,8 @@ export async function updateProviderPriority(params: {
     targetId: "default",
     safeMetadata: {
       previousPrimary: previous.primaryProvider,
-      previousSecondary: previous.secondaryProvider,
-      newPrimary: updated.primaryProvider,
-      newSecondary: updated.secondaryProvider,
+      newPrimary: "jsmoviebox",
+      singleProviderMode: true,
       actorEmail: params.actorEmail ?? null,
       result: "success",
     },
@@ -326,26 +279,11 @@ export async function updateProviderPriority(params: {
   return updated;
 }
 
-export async function swapProviderPriority(params: {
-  actorUserId: string;
-  actorEmail?: string | null;
-  adminClient?: SupabaseClient | null;
-  onApplied?: () => void;
-}): Promise<ApiProviderPrioritySettings> {
-  const current = await getProviderPrioritySettings({
-    client: params.adminClient,
-    forceRefresh: true,
-  });
-
-  return updateProviderPriority({
-    primaryProvider: current.secondaryProvider,
-    secondaryProvider: current.primaryProvider,
-    actorUserId: params.actorUserId,
-    actorEmail: params.actorEmail,
-    adminClient: params.adminClient,
-    auditAction: "swap_provider_priority",
-    onApplied: params.onApplied,
-  });
+export async function swapProviderPriority(): Promise<never> {
+  throw new ProviderPriorityValidationError(
+    "Provider priority swapping is disabled. ChinnuVerse uses JSMovieBox API exclusively.",
+    "SINGLE_PROVIDER_ENFORCED"
+  );
 }
 
 function sanitizeHealthError(message?: string | null): string | null {
@@ -412,7 +350,10 @@ export async function recordProviderProbeResult(
     adminClient?: SupabaseClient | null;
   }
 ): Promise<ApiProviderHealthRecord> {
-  const prev = inMemoryHealth[probe.provider];
+  if (probe.provider !== "jsmoviebox") {
+    return createEmptyHealthRecord(probe.provider);
+  }
+  const prev = inMemoryHealth.jsmoviebox;
   const { healthStatus, consecutiveFailures } = computeHealthState({
     healthy: probe.healthy,
     latencyMs: probe.latencyMs,
@@ -434,7 +375,7 @@ export async function recordProviderProbeResult(
     lastError: probe.healthy ? null : sanitizeHealthError(probe.error),
   };
 
-  inMemoryHealth[probe.provider] = nextRecord;
+  inMemoryHealth.jsmoviebox = nextRecord;
 
   const client = resolveDbClient(options?.adminClient);
   if (client) {
@@ -442,7 +383,7 @@ export async function recordProviderProbeResult(
       const { data: existingRow } = await client
         .from("api_provider_health")
         .select("last_successful_at, consecutive_failures")
-        .eq("provider_key", probe.provider)
+        .eq("provider_key", "jsmoviebox")
         .maybeSingle();
 
       const dbPrevFailures = Number(
@@ -468,11 +409,11 @@ export async function recordProviderProbeResult(
       nextRecord.healthStatus = recomputed.healthStatus;
       nextRecord.consecutiveFailures = recomputed.consecutiveFailures;
       nextRecord.lastSuccessfulAt = resolvedLastSuccess;
-      inMemoryHealth[probe.provider] = nextRecord;
+      inMemoryHealth.jsmoviebox = nextRecord;
 
       await client.from("api_provider_health").upsert(
         {
-          provider_key: probe.provider,
+          provider_key: "jsmoviebox",
           status: toDbHealthStatus(nextRecord.healthStatus),
           last_checked_at: nextRecord.lastCheckedAt,
           last_successful_at: nextRecord.lastSuccessfulAt,
@@ -492,12 +433,11 @@ export async function recordProviderProbeResult(
 }
 
 export async function getAllProviderHealthRecords(params: {
-  circuits: Record<ProviderKey, CircuitSnapshot>;
+  circuits: Partial<Record<ProviderKey, CircuitSnapshot>>;
   adminClient?: SupabaseClient | null;
-}): Promise<Record<ProviderKey, ApiProviderHealthRecord>> {
-  const result: Record<ProviderKey, ApiProviderHealthRecord> = {
+}): Promise<Record<"jsmoviebox", ApiProviderHealthRecord>> {
+  const result: Record<"jsmoviebox", ApiProviderHealthRecord> = {
     jsmoviebox: { ...inMemoryHealth.jsmoviebox },
-    moviebox: { ...inMemoryHealth.moviebox },
   };
 
   const client = resolveDbClient(params.adminClient);
@@ -505,19 +445,20 @@ export async function getAllProviderHealthRecords(params: {
     try {
       const { data, error } = await client
         .from("api_provider_health")
-        .select("*");
+        .select("*")
+        .eq("provider_key", "jsmoviebox");
       if (!error && Array.isArray(data)) {
         for (const raw of data as Array<Record<string, unknown>>) {
-          if (!isSupportedProvider(raw.provider_key)) continue;
+          if (raw.provider_key !== "jsmoviebox") continue;
           const dbTime = raw.last_checked_at
             ? Date.parse(String(raw.last_checked_at))
             : 0;
-          const memTime = result[raw.provider_key].lastCheckedAt
-            ? Date.parse(result[raw.provider_key].lastCheckedAt!)
+          const memTime = result.jsmoviebox.lastCheckedAt
+            ? Date.parse(result.jsmoviebox.lastCheckedAt)
             : 0;
           if (dbTime >= memTime) {
-            result[raw.provider_key] = {
-              provider: raw.provider_key,
+            result.jsmoviebox = {
+              provider: "jsmoviebox",
               healthStatus: mapDbHealthStatus(raw.status),
               lastCheckedAt: raw.last_checked_at
                 ? String(raw.last_checked_at)
@@ -540,12 +481,11 @@ export async function getAllProviderHealthRecords(params: {
     }
   }
 
-  // Merge live circuit breaker telemetry so open circuits are never misreported as Online
-  for (const key of SUPPORTED_PROVIDERS) {
-    const circuit = params.circuits[key];
-    const current = result[key];
+  const circuit = params.circuits.jsmoviebox;
+  if (circuit) {
+    const current = result.jsmoviebox;
     if (circuit.state === "open") {
-      result[key] = {
+      result.jsmoviebox = {
         ...current,
         healthStatus: "Offline",
         consecutiveFailures: Math.max(
@@ -557,7 +497,7 @@ export async function getAllProviderHealthRecords(params: {
           : current.lastError,
       };
     } else if (circuit.consecutiveFailures > 0 && current.healthStatus === "Online") {
-      result[key] = {
+      result.jsmoviebox = {
         ...current,
         healthStatus: "Degraded",
         consecutiveFailures: Math.max(
@@ -569,7 +509,7 @@ export async function getAllProviderHealthRecords(params: {
           : current.lastError,
       };
     } else if (!current.lastSuccessfulAt && circuit.lastSuccessAt) {
-      result[key] = {
+      result.jsmoviebox = {
         ...current,
         lastSuccessfulAt: circuit.lastSuccessAt,
       };
@@ -581,7 +521,7 @@ export async function getAllProviderHealthRecords(params: {
 
 export async function buildProviderCards(params: {
   settings: ApiProviderPrioritySettings;
-  circuits: Record<ProviderKey, CircuitSnapshot>;
+  circuits: Partial<Record<ProviderKey, CircuitSnapshot>>;
   adminClient?: SupabaseClient | null;
 }): Promise<ApiProviderCardInfo[]> {
   const catalog = getProviderCatalogMetadata();
@@ -589,24 +529,22 @@ export async function buildProviderCards(params: {
     circuits: params.circuits,
     adminClient: params.adminClient,
   });
+  const circuit: CircuitSnapshot = params.circuits.jsmoviebox ?? {
+    provider: "jsmoviebox",
+    state: "closed",
+    consecutiveFailures: 0,
+    cooldownRemainingMs: 0,
+  };
 
-  // Always show Primary first, Secondary second, cleanly ordered
-  const orderedIds: ProviderKey[] = [
-    params.settings.primaryProvider,
-    params.settings.secondaryProvider,
+  return [
+    {
+      id: "jsmoviebox",
+      name: catalog.jsmoviebox.name,
+      baseUrl: catalog.jsmoviebox.baseUrl,
+      role: "Primary",
+      isPrimary: true,
+      health: healthMap.jsmoviebox,
+      circuit,
+    },
   ];
-
-  return orderedIds.map((id) => {
-    const meta = catalog[id];
-    const isPrimary = params.settings.primaryProvider === id;
-    return {
-      id,
-      name: meta.name,
-      baseUrl: meta.baseUrl,
-      role: isPrimary ? "Primary" : "Secondary",
-      isPrimary,
-      health: healthMap[id],
-      circuit: params.circuits[id],
-    };
-  });
 }

@@ -4,7 +4,6 @@
  */
 
 const ALLOWED_EXACT_HOSTS = new Set([
-  "proxy.cinemind.name.ng",
   "proxy.fastdevelopers.in",
   "h5.aoneroom.com",
 ]);

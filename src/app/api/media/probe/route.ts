@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { isCurrentRequestAdmin } from "@/lib/admin/auth";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import {
   redactEndpointLabel,
@@ -12,8 +13,13 @@ const probeSchema = z.object({
   url: z.string().trim().min(1).max(4096),
 });
 
-export interface MediaProbeReport {
+export interface PublicMediaProbeReport {
   ok: boolean;
+  expiredLikely: boolean;
+  retryable: boolean;
+}
+
+export interface MediaProbeReport extends PublicMediaProbeReport {
   statusCode: number | null;
   contentType: string | null;
   contentLength: string | null;
@@ -23,13 +29,25 @@ export interface MediaProbeReport {
   host: string;
   endpointLabel: string;
   elapsedMs: number;
-  expiredLikely: boolean;
   upstreamError?: string;
+}
+
+function buildProbeResponse(isAdmin: boolean, report: MediaProbeReport) {
+  const payload: MediaProbeReport | PublicMediaProbeReport = isAdmin
+    ? report
+    : {
+        ok: report.ok,
+        expiredLikely: report.expiredLikely,
+        retryable: report.retryable,
+      };
+  return NextResponse.json(payload, {
+    headers: { "Cache-Control": "private, no-store, max-age=0" },
+  });
 }
 
 /**
  * Lightweight 1-byte Range diagnostic probe for allowlisted media URLs.
- * Never buffers media payloads in memory and never echoes signed query params.
+ * Never buffers media payloads in memory and restricts technical host/header diagnostics to admins.
  */
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
@@ -53,6 +71,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid media URL." }, { status: 400 });
   }
 
+  const isAdmin = await isCurrentRequestAdmin();
   const started = Date.now();
   let currentUrl = parsed.data.url;
   let redirectCount = 0;
@@ -86,7 +105,7 @@ export async function POST(request: NextRequest) {
         await res.body?.cancel().catch(() => {});
         const location = res.headers.get("location");
         if (!location) {
-          return NextResponse.json({
+          return buildProbeResponse(isAdmin, {
             ok: false,
             statusCode: res.status,
             contentType: res.headers.get("content-type"),
@@ -98,8 +117,9 @@ export async function POST(request: NextRequest) {
             endpointLabel: redactEndpointLabel(currentUrl),
             elapsedMs: Date.now() - started,
             expiredLikely: false,
+            retryable: false,
             upstreamError: "Redirect missing Location header",
-          } satisfies MediaProbeReport);
+          });
         }
         currentUrl = new URL(location, currentUrl).toString();
         redirectCount += 1;
@@ -119,75 +139,64 @@ export async function POST(request: NextRequest) {
       const ok = (res.status === 200 || res.status === 206) && isVideoContent;
       const expiredLikely =
         res.status === 401 || res.status === 403 || res.status === 410;
+      const retryable = !ok && (res.status >= 500 || res.status === 429);
 
-      return NextResponse.json(
-        {
-          ok,
-          statusCode: res.status,
-          contentType,
-          contentLength,
-          acceptRanges,
-          contentRange,
-          redirectCount,
-          host: check.url.hostname,
-          endpointLabel: redactEndpointLabel(currentUrl),
-          elapsedMs: Date.now() - started,
-          expiredLikely,
-          upstreamError: ok
-            ? undefined
-            : !isVideoContent
-              ? `Unexpected content-type: ${contentType}`
-              : `Upstream returned HTTP ${res.status}`,
-        } satisfies MediaProbeReport,
-        {
-          headers: { "Cache-Control": "private, no-store, max-age=0" },
-        }
-      );
+      return buildProbeResponse(isAdmin, {
+        ok,
+        statusCode: res.status,
+        contentType,
+        contentLength,
+        acceptRanges,
+        contentRange,
+        redirectCount,
+        host: check.url.hostname,
+        endpointLabel: redactEndpointLabel(currentUrl),
+        elapsedMs: Date.now() - started,
+        expiredLikely,
+        retryable,
+        upstreamError: ok
+          ? undefined
+          : !isVideoContent
+            ? `Unexpected content-type: ${contentType}`
+            : `Upstream returned HTTP ${res.status}`,
+      });
     } catch (err) {
-      return NextResponse.json(
-        {
-          ok: false,
-          statusCode: null,
-          contentType: null,
-          contentLength: null,
-          acceptRanges: null,
-          contentRange: null,
-          redirectCount,
-          host: check.url.hostname,
-          endpointLabel: redactEndpointLabel(currentUrl),
-          elapsedMs: Date.now() - started,
-          expiredLikely: false,
-          upstreamError:
-            err instanceof Error && err.name === "AbortError"
-              ? "Probe timed out waiting for upstream media host"
-              : "Upstream media host did not respond",
-        } satisfies MediaProbeReport,
-        {
-          headers: { "Cache-Control": "private, no-store, max-age=0" },
-        }
-      );
+      return buildProbeResponse(isAdmin, {
+        ok: false,
+        statusCode: null,
+        contentType: null,
+        contentLength: null,
+        acceptRanges: null,
+        contentRange: null,
+        redirectCount,
+        host: check.url.hostname,
+        endpointLabel: redactEndpointLabel(currentUrl),
+        elapsedMs: Date.now() - started,
+        expiredLikely: false,
+        retryable: true,
+        upstreamError:
+          err instanceof Error && err.name === "AbortError"
+            ? "Probe timed out waiting for upstream media host"
+            : "Upstream media host did not respond",
+      });
     } finally {
       clearTimeout(timer);
     }
   }
 
-  return NextResponse.json(
-    {
-      ok: false,
-      statusCode: null,
-      contentType: null,
-      contentLength: null,
-      acceptRanges: null,
-      contentRange: null,
-      redirectCount,
-      host: "unknown",
-      endpointLabel: "[too-many-redirects]",
-      elapsedMs: Date.now() - started,
-      expiredLikely: false,
-      upstreamError: "Too many media redirects",
-    } satisfies MediaProbeReport,
-    {
-      headers: { "Cache-Control": "private, no-store, max-age=0" },
-    }
-  );
+  return buildProbeResponse(isAdmin, {
+    ok: false,
+    statusCode: null,
+    contentType: null,
+    contentLength: null,
+    acceptRanges: null,
+    contentRange: null,
+    redirectCount,
+    host: "unknown",
+    endpointLabel: "[too-many-redirects]",
+    elapsedMs: Date.now() - started,
+    expiredLikely: false,
+    retryable: false,
+    upstreamError: "Too many media redirects",
+  });
 }

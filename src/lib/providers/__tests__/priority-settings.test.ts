@@ -112,26 +112,44 @@ describe("Provider Priority Settings Store & Health State", () => {
     resetProviderPriorityStateForTest();
   });
 
-  it("defaults to JSMovieBox as Primary and MovieBox as Secondary when unconfigured", async () => {
+  it("enforces JSMovieBox as the sole primary provider even when DB or defaults have legacy rows", async () => {
     const res = await getProviderPrioritySettings();
     expect(res.primaryProvider).toBe(DEFAULT_PRIMARY_PROVIDER);
     expect(res.primaryProvider).toBe("jsmoviebox");
     expect(res.secondaryProvider).toBe(DEFAULT_SECONDARY_PROVIDER);
-    expect(res.secondaryProvider).toBe("moviebox");
-    expect(res.source).toBe("default");
+    expect(res.secondaryProvider).toBeNull();
+    expect(res.singleProviderMode).toBe(true);
+
+    const legacyDb = createFakeAdminDb({
+      initialPrimary: "moviebox",
+      initialSecondary: "jsmoviebox",
+    });
+    const legacyResolved = await getProviderPrioritySettings({
+      client: legacyDb.client,
+      forceRefresh: true,
+    });
+    expect(legacyResolved.primaryProvider).toBe("jsmoviebox");
+    expect(legacyResolved.secondaryProvider).toBeNull();
+    expect(legacyResolved.singleProviderMode).toBe(true);
   });
 
-  it("validates priority pairs strictly and rejects duplicate or unknown identifiers", () => {
+  it("rejects MovieBox, priority swapping, and secondary fallback configuration", async () => {
     expect(
-      validateProviderPriorityPair({ primaryProvider: "moviebox" })
+      validateProviderPriorityPair({ primaryProvider: "jsmoviebox" })
     ).toEqual({
-      primaryProvider: "moviebox",
-      secondaryProvider: "jsmoviebox",
+      primaryProvider: "jsmoviebox",
+      secondaryProvider: null,
     });
 
     expect(() =>
       validateProviderPriorityPair({
         primaryProvider: "moviebox",
+      })
+    ).toThrowError(/JSMovieBox/i);
+
+    expect(() =>
+      validateProviderPriorityPair({
+        primaryProvider: "jsmoviebox",
         secondaryProvider: "moviebox",
       })
     ).toThrowError(ProviderPriorityValidationError);
@@ -140,69 +158,45 @@ describe("Provider Priority Settings Store & Health State", () => {
       validateProviderPriorityPair({
         primaryProvider: "invalid_api",
       })
-    ).toThrowError(/Unsupported primary provider/i);
+    ).toThrowError(ProviderPriorityValidationError);
 
-    expect(() =>
-      validateProviderPriorityPair({
-        primaryProvider: "jsmoviebox",
-        secondaryProvider: "evil_api",
-      })
-    ).toThrowError(/Unsupported secondary provider/i);
+    await expect(swapProviderPriority()).rejects.toMatchObject({
+      code: "SINGLE_PROVIDER_ENFORCED",
+    });
   });
 
-  it("persists priority changes cleanly, writes audit trail, and survives cache invalidation", async () => {
+  it("persists jsmoviebox confirmation cleanly and writes audit trail", async () => {
     const db = createFakeAdminDb({
       initialPrimary: "jsmoviebox",
-      initialSecondary: "moviebox",
     });
     const onApplied = vi.fn();
 
     const updated = await updateProviderPriority({
-      primaryProvider: "moviebox",
+      primaryProvider: "jsmoviebox",
       actorUserId: "admin-1",
       actorEmail: "admin@chinnuverse.test",
       adminClient: db.client,
       onApplied,
     });
 
-    expect(updated.primaryProvider).toBe("moviebox");
-    expect(updated.secondaryProvider).toBe("jsmoviebox");
+    expect(updated.primaryProvider).toBe("jsmoviebox");
+    expect(updated.secondaryProvider).toBeNull();
+    expect(updated.singleProviderMode).toBe(true);
     expect(updated.source).toBe("database");
     expect(onApplied).toHaveBeenCalledTimes(1);
 
     invalidateProviderPriorityCache();
     const reloaded = await getProviderPrioritySettings({ client: db.client });
-    expect(reloaded.primaryProvider).toBe("moviebox");
-    expect(reloaded.secondaryProvider).toBe("jsmoviebox");
-
-    const swapped = await swapProviderPriority({
-      actorUserId: "admin-1",
-      actorEmail: "admin@chinnuverse.test",
-      adminClient: db.client,
-      onApplied,
-    });
-    expect(swapped.primaryProvider).toBe("jsmoviebox");
-    expect(swapped.secondaryProvider).toBe("moviebox");
-    expect(onApplied).toHaveBeenCalledTimes(2);
+    expect(reloaded.primaryProvider).toBe("jsmoviebox");
 
     const audits = db.getAuditLogs();
-    expect(audits.length).toBe(2);
+    expect(audits.length).toBe(1);
     expect(audits[0]).toMatchObject({
       actor_user_id: "admin-1",
       action: "update_provider_priority",
       safe_metadata: {
-        previousPrimary: "jsmoviebox",
-        previousSecondary: "moviebox",
-        newPrimary: "moviebox",
-        newSecondary: "jsmoviebox",
-        result: "success",
-      },
-    });
-    expect(audits[1]).toMatchObject({
-      action: "swap_provider_priority",
-      safe_metadata: {
-        previousPrimary: "moviebox",
         newPrimary: "jsmoviebox",
+        singleProviderMode: true,
         result: "success",
       },
     });
@@ -211,14 +205,13 @@ describe("Provider Priority Settings Store & Health State", () => {
   it("does NOT clear cache or alter stored priority if DB persistence fails", async () => {
     const db = createFakeAdminDb({
       initialPrimary: "jsmoviebox",
-      initialSecondary: "moviebox",
       failSave: true,
     });
     const onApplied = vi.fn();
 
     await expect(
       updateProviderPriority({
-        primaryProvider: "moviebox",
+        primaryProvider: "jsmoviebox",
         actorUserId: "admin-1",
         actorEmail: "admin@chinnuverse.test",
         adminClient: db.client,
@@ -228,7 +221,6 @@ describe("Provider Priority Settings Store & Health State", () => {
 
     expect(onApplied).not.toHaveBeenCalled();
     expect(db.getSettingsRow()?.primary_provider).toBe("jsmoviebox");
-    expect(db.getAuditLogs()[0]?.action).toBe("update_provider_priority_failed");
   });
 
   it("separates transient failures (Degraded) from repeated failures (Offline) and preserves lastSuccessfulAt", async () => {

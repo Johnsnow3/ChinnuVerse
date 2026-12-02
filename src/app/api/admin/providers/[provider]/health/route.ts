@@ -23,7 +23,11 @@ export async function POST(
   const { provider } = await context.params;
   if (!isSupportedProvider(provider)) {
     return NextResponse.json(
-      { error: "Unsupported provider identifier." },
+      {
+        error:
+          "Unsupported or disabled provider. ChinnuVerse uses JSMovieBox API exclusively.",
+        code: "SINGLE_PROVIDER_ENFORCED",
+      },
       { status: 400, headers: ADMIN_NO_STORE }
     );
   }

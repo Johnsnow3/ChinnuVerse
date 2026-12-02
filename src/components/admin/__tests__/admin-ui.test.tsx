@@ -114,17 +114,17 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
     });
   });
 
-  it("renders API Provider Management cards and allows confirmed priority promotion & health checks", async () => {
+  it("renders single-provider JSMovieBox API card, verified endpoint, health check, and cache clear without MovieBox controls", async () => {
     const initialPayload = {
       primaryProvider: "jsmoviebox",
-      secondaryProvider: "moviebox",
+      secondaryProvider: null,
+      singleProviderMode: true,
       updatedAt: "2026-11-29T04:00:00.000Z",
       updatedBy: "admin-1",
       updatedByEmail: "admin@chinnuverse.test",
-      source: "database",
+      source: "enforced",
       endpoints: {
         primaryHost: "https://jsmovieboxapi.vercel.app",
-        fallbackHost: "https://movieboxapi.vercel.app",
       },
       providers: [
         {
@@ -150,34 +150,10 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
             cooldownRemainingMs: 0,
           },
         },
-        {
-          id: "moviebox",
-          name: "MovieBox API",
-          baseUrl: "https://movieboxapi.vercel.app",
-          role: "Secondary",
-          isPrimary: false,
-          health: {
-            provider: "moviebox",
-            healthStatus: "Degraded",
-            lastCheckedAt: "2026-11-29T04:00:00.000Z",
-            lastSuccessfulAt: "2026-11-29T03:50:00.000Z",
-            latencyMs: 2800,
-            statusCode: 200,
-            consecutiveFailures: 1,
-            lastError: null,
-          },
-          circuit: {
-            provider: "moviebox",
-            state: "closed",
-            consecutiveFailures: 0,
-            cooldownRemainingMs: 0,
-          },
-        },
       ],
       diagnostics: {
         cache: { size: 12 },
         circuits: {
-          moviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
           jsmoviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
         },
       },
@@ -185,14 +161,9 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
       recentEvents: [],
     };
 
-    const swappedPayload = {
+    const probePayload = {
       ...initialPayload,
-      primaryProvider: "moviebox",
-      secondaryProvider: "jsmoviebox",
-      providers: [
-        { ...initialPayload.providers[1]!, role: "Primary", isPrimary: true },
-        { ...initialPayload.providers[0]!, role: "Secondary", isPrimary: false },
-      ],
+      probe: { healthy: true, latencyMs: 112 },
     };
 
     const fetchSpy = vi
@@ -201,7 +172,7 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
         new Response(JSON.stringify(initialPayload), { status: 200 })
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify(swappedPayload), { status: 200 })
+        new Response(JSON.stringify(probePayload), { status: 200 })
       );
 
     render(
@@ -213,47 +184,38 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
     await waitFor(() => {
       expect(screen.getByText("API Provider Management")).toBeTruthy();
       expect(screen.getByText("JSMovieBox API")).toBeTruthy();
-      expect(screen.getByText("MovieBox API")).toBeTruthy();
-      expect(screen.getByText("https://jsmovieboxapi.vercel.app")).toBeTruthy();
-      expect(screen.getByText("https://movieboxapi.vercel.app")).toBeTruthy();
+      expect(screen.getAllByText("https://jsmovieboxapi.vercel.app").length).toBeGreaterThan(0);
+      expect(screen.getByText("Sole Primary")).toBeTruthy();
       expect(screen.getByText("Online")).toBeTruthy();
-      expect(screen.getByText("Degraded")).toBeTruthy();
       expect(screen.getByText(/Clear Cache \(12\)/i)).toBeTruthy();
     });
 
-    // Click "Set as Primary" on the Secondary provider card
-    fireEvent.click(screen.getByRole("button", { name: "Set as Primary" }));
+    // MovieBox & swap controls must NOT be present
+    expect(screen.queryByText("MovieBox API")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Swap Provider Priority/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Set as Primary/i })).toBeNull();
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("Confirm Provider Priority Change")
-      ).toBeTruthy();
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirm Priority Change" })
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Check Health" })[1]!);
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/admin/provider-settings",
-        expect.objectContaining({ method: "PUT" })
+        "/api/admin/providers/jsmoviebox/health",
+        expect.objectContaining({ method: "POST" })
       );
-      expect(screen.getByText(/Primary: MovieBox API/i)).toBeTruthy();
     });
   });
 
-  it("keeps previous priority intact and offers Retry Save when saving fails", async () => {
+  it("handles provider probe HTTP errors gracefully while displaying single-provider status", async () => {
     const initialPayload = {
       primaryProvider: "jsmoviebox",
-      secondaryProvider: "moviebox",
+      secondaryProvider: null,
+      singleProviderMode: true,
       updatedAt: null,
       updatedBy: null,
       updatedByEmail: null,
-      source: "default",
+      source: "enforced",
       endpoints: {
         primaryHost: "https://jsmovieboxapi.vercel.app",
-        fallbackHost: "https://movieboxapi.vercel.app",
       },
       providers: [
         {
@@ -264,41 +226,18 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
           isPrimary: true,
           health: {
             provider: "jsmoviebox",
-            healthStatus: "Online",
+            healthStatus: "Degraded",
             lastCheckedAt: "2026-11-29T04:00:00.000Z",
-            lastSuccessfulAt: "2026-11-29T04:00:00.000Z",
-            latencyMs: 110,
-            statusCode: 200,
-            consecutiveFailures: 0,
-            lastError: null,
+            lastSuccessfulAt: "2026-11-29T03:50:00.000Z",
+            latencyMs: 3100,
+            statusCode: 503,
+            consecutiveFailures: 1,
+            lastError: "Upstream 503",
           },
           circuit: {
             provider: "jsmoviebox",
             state: "closed",
-            consecutiveFailures: 0,
-            cooldownRemainingMs: 0,
-          },
-        },
-        {
-          id: "moviebox",
-          name: "MovieBox API",
-          baseUrl: "https://movieboxapi.vercel.app",
-          role: "Secondary",
-          isPrimary: false,
-          health: {
-            provider: "moviebox",
-            healthStatus: "Online",
-            lastCheckedAt: "2026-11-29T04:00:00.000Z",
-            lastSuccessfulAt: "2026-11-29T04:00:00.000Z",
-            latencyMs: 140,
-            statusCode: 200,
-            consecutiveFailures: 0,
-            lastError: null,
-          },
-          circuit: {
-            provider: "moviebox",
-            state: "closed",
-            consecutiveFailures: 0,
+            consecutiveFailures: 1,
             cooldownRemainingMs: 0,
           },
         },
@@ -306,8 +245,7 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
       diagnostics: {
         cache: { size: 0 },
         circuits: {
-          moviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
-          jsmoviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
+          jsmoviebox: { state: "closed", consecutiveFailures: 1, cooldownRemainingMs: 0 },
         },
       },
       probeResult: null,
@@ -319,7 +257,7 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
         new Response(JSON.stringify(initialPayload), { status: 200 })
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "Database offline" }), {
+        new Response(JSON.stringify({ error: "Probe timed out" }), {
           status: 500,
         })
       );
@@ -331,25 +269,15 @@ describe("M9 Admin UI Shell, Confirmation Dialog & Diagnostics", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Primary: JSMovieBox API/i)).toBeTruthy();
+      expect(screen.getByText(/Sole Primary: JSMovieBox API/i)).toBeTruthy();
+      expect(screen.getByText(/Upstream 503/i)).toBeTruthy();
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Swap Provider Priority/i })
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirm Priority Change" })
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Check Health" })[1]!);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Priority update could not be saved")
-      ).toBeTruthy();
-      expect(
-        screen.getByRole("button", { name: /Retry Save/i })
-      ).toBeTruthy();
-      // Previous active priority stays intact
-      expect(screen.getByText(/Primary: JSMovieBox API/i)).toBeTruthy();
+      expect(screen.getByText("Probe timed out")).toBeTruthy();
+      expect(screen.getByText(/Sole Primary: JSMovieBox API/i)).toBeTruthy();
     });
   });
 });

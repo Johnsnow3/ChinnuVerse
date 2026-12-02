@@ -136,3 +136,16 @@ export async function writeAdminAuditLog(params: {
     return false;
   }
 }
+
+/**
+ * Safely determines whether the active HTTP request is authenticated as an admin.
+ * Returns false gracefully for anonymous users or outside Next request scopes.
+ */
+export async function isCurrentRequestAdmin(): Promise<boolean> {
+  try {
+    const ctx = await getServerAuthContext();
+    return Boolean(ctx.configured && ctx.isAdmin);
+  } catch {
+    return false;
+  }
+}

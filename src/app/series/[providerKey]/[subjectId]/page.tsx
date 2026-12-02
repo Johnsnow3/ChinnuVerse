@@ -11,7 +11,7 @@ import type { MovieCard, ProviderKey } from "@/types/media";
 export const dynamic = "force-dynamic";
 
 function parseProvider(raw: string): ProviderKey | null {
-  if (raw === "moviebox" || raw === "jsmoviebox") return raw;
+  if (raw === "jsmoviebox" || raw === "moviebox") return "jsmoviebox";
   return null;
 }
 
@@ -25,7 +25,7 @@ export async function generateMetadata({
   if (!provider) return { title: "Series Not Found" };
 
   try {
-    const details = await getMovieProviderService().getDetails(subjectId, provider);
+    const details = await getMovieProviderService().getDetails(subjectId);
     return {
       title: details.year ? `${details.title} (${details.year})` : details.title,
       description:
@@ -54,22 +54,22 @@ export default async function SeriesDetailPage({
 
   let details;
   try {
-    details = await service.getDetails(subjectId, provider);
+    details = await service.getDetails(subjectId);
   } catch {
     return (
       <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
         <ErrorState
           title="Series details unavailable"
-          description="This series could not be found or upstream catalog providers are currently unavailable."
-          secondaryHref="/discover?type=series"
-          secondaryLabel="Browse Series"
+          description="This series could not be found or the catalog provider is currently unavailable."
+          secondaryHref="/"
+          secondaryLabel="Back to Home"
         />
       </div>
     );
   }
 
   if (details.mediaType === "movie") {
-    redirect(`/movie/${encodeURIComponent(details.provider)}/${encodeURIComponent(details.subjectId)}`);
+    redirect(`/movie/jsmoviebox/${encodeURIComponent(details.subjectId)}`);
   }
 
   const firstSeason = details.seasons[0];
@@ -78,7 +78,7 @@ export default async function SeriesDetailPage({
 
   let recommendations: MovieCard[] = [];
   try {
-    const recs = await service.getRecommendations(subjectId, details.provider, 1, 18);
+    const recs = await service.getRecommendations(subjectId, "jsmoviebox", 1, 18);
     recommendations = recs.filter((item) => item.subjectId !== details.subjectId);
   } catch {
     recommendations = [];

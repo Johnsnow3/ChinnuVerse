@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { GuestLibraryProvider } from "@/components/providers/GuestLibraryProvider";
@@ -11,6 +12,9 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { TelegramJoinModal } from "@/components/layout/TelegramJoinModal";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isWatchPage = Boolean(pathname?.startsWith("/watch/"));
+
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
@@ -19,7 +23,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <OfflineBanner />
             <SiteHeader />
             <AnnouncementBanner />
-            <main className="flex-1">{children}</main>
+            <main className={isWatchPage ? "min-w-0" : "min-w-0 flex-1"}>
+              {children}
+            </main>
             <SiteFooter />
             <TelegramJoinModal />
           </div>

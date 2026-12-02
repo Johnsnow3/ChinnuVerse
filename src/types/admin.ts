@@ -86,11 +86,12 @@ export type ProviderHealthState = "Online" | "Degraded" | "Offline" | "Unknown";
 
 export interface ApiProviderPrioritySettings {
   primaryProvider: ProviderKey;
-  secondaryProvider: ProviderKey;
+  secondaryProvider: ProviderKey | null;
+  singleProviderMode: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
   updatedByEmail?: string | null;
-  source: "database" | "default";
+  source: "database" | "default" | "enforced";
 }
 
 export interface ApiProviderHealthRecord {

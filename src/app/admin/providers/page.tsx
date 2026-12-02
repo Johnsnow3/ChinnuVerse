@@ -4,13 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  ArrowLeftRight,
   CheckCircle2,
   Clock,
   Loader2,
   RefreshCw,
   Server,
-  ShieldAlert,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
@@ -31,42 +30,33 @@ interface ProviderEventRow {
   status: string;
   statusCode?: number;
   latencyMs: number;
-  fallbackUsed: boolean;
   error?: string;
   occurredAt: string;
 }
 
 interface ProviderManagementPayload {
   primaryProvider: ProviderKey;
-  secondaryProvider: ProviderKey;
+  singleProviderMode: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
   updatedByEmail: string | null;
-  source: "database" | "default";
+  source: "database" | "default" | "enforced";
   endpoints: {
     primaryHost: string;
-    fallbackHost: string;
   };
   providers: ApiProviderCardInfo[];
   diagnostics: {
     cache: { size: number };
-    circuits: Record<
-      ProviderKey,
-      {
+    circuits: {
+      jsmoviebox: {
         state: string;
         consecutiveFailures: number;
         cooldownRemainingMs: number;
         lastError?: string;
-      }
-    >;
+      };
+    };
   };
   recentEvents: ProviderEventRow[];
-}
-
-interface PendingPriorityChange {
-  mode: "promote" | "swap";
-  targetPrimary: ProviderKey;
-  targetSecondary: ProviderKey;
 }
 
 function getHealthBadgeVariant(status: ProviderHealthState): BadgeVariant {
@@ -89,67 +79,65 @@ function formatTimestamp(iso: string | null | undefined): string {
   return new Date(ms).toLocaleString();
 }
 
-function getProviderDisplayName(id: ProviderKey): string {
-  return id === "jsmoviebox" ? "JSMovieBox API" : "MovieBox API";
-}
-
 function normalizePayload(raw: Record<string, unknown>): ProviderManagementPayload {
-  const endpoints = (raw.endpoints as { primaryHost?: string; fallbackHost?: string }) ?? {};
+  const endpoints = (raw.endpoints as { primaryHost?: string }) ?? {};
   const diagnostics = raw.diagnostics as ProviderManagementPayload["diagnostics"];
-  const primaryProvider: ProviderKey =
-    raw.primaryProvider === "moviebox" ? "moviebox" : "jsmoviebox";
-  const secondaryProvider: ProviderKey =
-    primaryProvider === "jsmoviebox" ? "moviebox" : "jsmoviebox";
+  const c = diagnostics?.circuits?.jsmoviebox;
+  const circuitState: "closed" | "open" | "half_open" =
+    c?.state?.toLowerCase() === "open"
+      ? "open"
+      : c?.state?.toLowerCase() === "half_open"
+        ? "half_open"
+        : "closed";
 
-  const providers: ApiProviderCardInfo[] = Array.isArray(raw.providers)
-    ? (raw.providers as ApiProviderCardInfo[])
-    : ([primaryProvider, secondaryProvider] as ProviderKey[]).map((id) => {
-        const isPrimary = id === primaryProvider;
-        const c = diagnostics.circuits[id];
-        const circuitState: "closed" | "open" | "half_open" =
-          c?.state?.toLowerCase() === "open"
-            ? "open"
-            : c?.state?.toLowerCase() === "half_open"
-              ? "half_open"
-              : "closed";
-        return {
-          id,
-          name: getProviderDisplayName(id),
-          baseUrl: isPrimary
-            ? endpoints.primaryHost || ""
-            : endpoints.fallbackHost || "",
-          role: isPrimary ? ("Primary" as const) : ("Secondary" as const),
-          isPrimary,
-          health: {
-            provider: id,
-            healthStatus: "Unknown" as const,
-            lastCheckedAt: null,
-            lastSuccessfulAt: null,
-            latencyMs: null,
-            statusCode: null,
-            consecutiveFailures: c?.consecutiveFailures ?? 0,
-            lastError: c?.lastError ?? null,
+  const rawProviders = Array.isArray(raw.providers)
+    ? (raw.providers as ApiProviderCardInfo[]).filter((p) => p.id === "jsmoviebox")
+    : [];
+
+  const providers: ApiProviderCardInfo[] =
+    rawProviders.length > 0
+      ? rawProviders
+      : [
+          {
+            id: "jsmoviebox",
+            name: "JSMovieBox API",
+            baseUrl: endpoints.primaryHost || "https://jsmovieboxapi.vercel.app",
+            role: "Primary",
+            isPrimary: true,
+            health: {
+              provider: "jsmoviebox",
+              healthStatus: "Unknown",
+              lastCheckedAt: null,
+              lastSuccessfulAt: null,
+              latencyMs: null,
+              statusCode: null,
+              consecutiveFailures: c?.consecutiveFailures ?? 0,
+              lastError: c?.lastError ?? null,
+            },
+            circuit: {
+              provider: "jsmoviebox",
+              state: circuitState,
+              consecutiveFailures: c?.consecutiveFailures ?? 0,
+              cooldownRemainingMs: c?.cooldownRemainingMs ?? 0,
+              lastError: c?.lastError,
+            },
           },
-          circuit: {
-            provider: id,
-            state: circuitState,
-            consecutiveFailures: c?.consecutiveFailures ?? 0,
-            cooldownRemainingMs: c?.cooldownRemainingMs ?? 0,
-            lastError: c?.lastError,
-          },
-        };
-      });
+        ];
 
   return {
-    primaryProvider,
-    secondaryProvider,
+    primaryProvider: "jsmoviebox",
+    singleProviderMode: true,
     updatedAt: raw.updatedAt ? String(raw.updatedAt) : null,
     updatedBy: raw.updatedBy ? String(raw.updatedBy) : null,
     updatedByEmail: raw.updatedByEmail ? String(raw.updatedByEmail) : null,
-    source: raw.source === "database" ? "database" : "default",
+    source:
+      raw.source === "database"
+        ? "database"
+        : raw.source === "enforced"
+          ? "enforced"
+          : "default",
     endpoints: {
-      primaryHost: endpoints.primaryHost ?? "",
-      fallbackHost: endpoints.fallbackHost ?? "",
+      primaryHost: endpoints.primaryHost ?? "https://jsmovieboxapi.vercel.app",
     },
     providers,
     diagnostics,
@@ -168,13 +156,7 @@ export default function AdminProvidersPage() {
     null
   );
   const [clearingCache, setClearingCache] = useState(false);
-  const [savingPriority, setSavingPriority] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [lastFailedChange, setLastFailedChange] =
-    useState<PendingPriorityChange | null>(null);
-  const [confirmChange, setConfirmChange] =
-    useState<PendingPriorityChange | null>(null);
 
   const loadSettings = useCallback(async (withProbe = false) => {
     if (withProbe) setCheckingAll(true);
@@ -207,60 +189,10 @@ export default function AdminProvidersPage() {
     void loadSettings(true);
   }, [loadSettings]);
 
-  const executePriorityChange = async (change: PendingPriorityChange) => {
-    setSavingPriority(true);
-    setSaveError(null);
-    setLastFailedChange(null);
-
+  const handleCheckSingleProvider = async () => {
+    setCheckingProvider("jsmoviebox");
     try {
-      const res =
-        change.mode === "swap"
-          ? await fetch("/api/admin/providers/swap-priority", {
-              method: "POST",
-            })
-          : await fetch("/api/admin/provider-settings", {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                primaryProvider: change.targetPrimary,
-                secondaryProvider: change.targetSecondary,
-              }),
-            });
-
-      const json = (await res.json().catch(() => ({}))) as Record<
-        string,
-        unknown
-      > & { error?: string };
-
-      if (!res.ok) {
-        throw new Error(json.error || `Save failed with HTTP ${res.status}`);
-      }
-
-      setData(normalizePayload(json));
-      setConfirmChange(null);
-      toast({
-        title: `${getProviderDisplayName(change.targetPrimary)} is now Primary`,
-        description: `${getProviderDisplayName(change.targetSecondary)} set as Secondary.`,
-        tone: "success",
-      });
-    } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : "Unable to save provider priority update.";
-      setConfirmChange(null);
-      setSaveError(message);
-      setLastFailedChange(change);
-      toast({ title: message, tone: "error" });
-    } finally {
-      setSavingPriority(false);
-    }
-  };
-
-  const handleCheckSingleProvider = async (providerId: ProviderKey) => {
-    setCheckingProvider(providerId);
-    try {
-      const res = await fetch(`/api/admin/providers/${providerId}/health`, {
+      const res = await fetch(`/api/admin/providers/jsmoviebox/health`, {
         method: "POST",
       });
       const json = (await res.json().catch(() => ({}))) as Record<
@@ -278,12 +210,12 @@ export default function AdminProvidersPage() {
       setData(normalizePayload(json));
       if (json.probe?.healthy) {
         toast({
-          title: `${getProviderDisplayName(providerId)} is Online (${json.probe.latencyMs ?? 0}ms).`,
+          title: `JSMovieBox API is Online (${json.probe.latencyMs ?? 0}ms).`,
           tone: "success",
         });
       } else {
         toast({
-          title: `${getProviderDisplayName(providerId)} probe reported an issue.`,
+          title: "JSMovieBox API probe reported an issue.",
           tone: "error",
         });
       }
@@ -325,7 +257,7 @@ export default function AdminProvidersPage() {
     return (
       <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-charcoal p-12 text-sm text-muted">
         <Loader2 className="h-5 w-5 animate-spin text-cinema-red" />
-        Loading API Provider Management & running initial health checks...
+        Loading JSMovieBox API diagnostics & running health check...
       </div>
     );
   }
@@ -350,7 +282,7 @@ export default function AdminProvidersPage() {
 
   if (!data) return null;
 
-  const busy = savingPriority || checkingAll || checkingProvider !== null || clearingCache;
+  const busy = checkingAll || checkingProvider !== null || clearingCache;
 
   return (
     <div className="space-y-6">
@@ -361,26 +293,11 @@ export default function AdminProvidersPage() {
             API Provider Management
           </h1>
           <p className="text-xs text-muted">
-            Dynamically control which movie API provider serves as Primary and which acts as Secondary (Fallback). Changes apply immediately without restarting or redeploying.
+            ChinnuVerse routes all catalog, streaming, subtitle, and download operations exclusively through JSMovieBox API with secondary fallback disabled.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              setConfirmChange({
-                mode: "swap",
-                targetPrimary: data.secondaryProvider,
-                targetSecondary: data.primaryProvider,
-              })
-            }
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            Swap Provider Priority
-          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -390,7 +307,7 @@ export default function AdminProvidersPage() {
             <RefreshCw
               className={`h-3.5 w-3.5 ${checkingAll ? "animate-spin" : ""}`}
             />
-            {checkingAll ? "Checking All..." : "Check Health"}
+            {checkingAll ? "Checking..." : "Check Health"}
           </Button>
           <Button
             variant="outline"
@@ -404,91 +321,46 @@ export default function AdminProvidersPage() {
         </div>
       </div>
 
-      {/* Active Priority Banner */}
+      {/* Active Policy Banner */}
       <Card className="border-border-strong bg-charcoal/95">
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="font-semibold uppercase tracking-wider text-muted">
-              Active Routing Chain
+              Active API Policy
             </span>
             <div className="flex items-center gap-2 rounded-full border border-cinema-red/40 bg-cinema-red/10 px-3 py-1 text-warm-white">
               <span className="h-2 w-2 rounded-full bg-cinema-red" />
               <span className="font-semibold">
-                Primary: {getProviderDisplayName(data.primaryProvider)}
+                Sole Primary: JSMovieBox API
               </span>
             </div>
-            <span className="text-muted">→</span>
-            <div className="flex items-center gap-2 rounded-full border border-gold/35 bg-gold/10 px-3 py-1 text-warm-white">
-              <span className="h-2 w-2 rounded-full bg-gold" />
-              <span className="font-semibold">
-                Secondary: {getProviderDisplayName(data.secondaryProvider)}
-              </span>
+            <div className="flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-success">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="font-medium">No Secondary Fallback</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-gold" />
-              Last updated:{" "}
-              <strong className="text-warm-white">
-                {data.updatedAt ? formatTimestamp(data.updatedAt) : "Default Seed"}
+              Endpoint:{" "}
+              <strong className="font-mono text-warm-white">
+                {data.endpoints.primaryHost}
               </strong>
             </span>
-            {data.updatedByEmail && (
-              <span>
-                By <strong className="text-warm-white">{data.updatedByEmail}</strong>
-              </span>
-            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Failed Save Banner with Retry */}
-      {saveError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error/50 bg-error/10 p-4 text-xs text-warm-white"
-        >
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-error" />
-            <div>
-              <p className="font-semibold">Priority update could not be saved</p>
-              <p className="text-muted">
-                {saveError}. Existing routing ({getProviderDisplayName(data.primaryProvider)} as Primary) remains active.
-              </p>
-            </div>
-          </div>
-          {lastFailedChange && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={savingPriority}
-              onClick={() => void executePriorityChange(lastFailedChange)}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry Save
-            </Button>
-          )}
-        </div>
-      )}
-
-      {/* Provider Cards Grid */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* Sole JSMovieBox Provider Card */}
+      <div className="grid gap-4">
         {data.providers.map((providerCard) => {
           const isCheckingThis = checkingProvider === providerCard.id || checkingAll;
-          const otherId =
-            providerCard.id === data.primaryProvider
-              ? data.secondaryProvider
-              : data.primaryProvider;
 
           return (
             <Card
               key={providerCard.id}
-              className={
-                providerCard.isPrimary
-                  ? "border-cinema-red/50 shadow-[0_0_24px_rgba(229,9,20,0.08)]"
-                  : "border-border"
-              }
+              className="border-cinema-red/50 shadow-[0_0_24px_rgba(229,9,20,0.08)]"
             >
               <CardHeader className="space-y-2 pb-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -508,9 +380,7 @@ export default function AdminProvidersPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <Badge variant={providerCard.isPrimary ? "red" : "gold"}>
-                      {providerCard.role}
-                    </Badge>
+                    <Badge variant="red">Sole Primary</Badge>
                     <Badge
                       variant={getHealthBadgeVariant(
                         providerCard.health.healthStatus
@@ -523,7 +393,7 @@ export default function AdminProvidersPage() {
               </CardHeader>
 
               <CardContent className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-midnight p-3">
+                <div className="grid gap-2.5 rounded-xl border border-border bg-midnight p-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <p className="text-[11px] text-muted">Response Time</p>
                     <p className="mt-0.5 font-semibold text-warm-white tabular-nums">
@@ -567,33 +437,16 @@ export default function AdminProvidersPage() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {providerCard.isPrimary ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 font-medium text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Active Primary Provider
-                    </span>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmChange({
-                          mode: "promote",
-                          targetPrimary: providerCard.id,
-                          targetSecondary: otherId,
-                        })
-                      }
-                    >
-                      Set as Primary
-                    </Button>
-                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 font-medium text-success">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Active Primary Provider (Enforced)
+                  </span>
 
                   <Button
                     variant="secondary"
                     size="sm"
                     disabled={busy}
-                    onClick={() => void handleCheckSingleProvider(providerCard.id)}
+                    onClick={() => void handleCheckSingleProvider()}
                   >
                     <Activity
                       className={`h-3.5 w-3.5 ${isCheckingThis ? "animate-pulse text-gold" : ""}`}
@@ -629,8 +482,7 @@ export default function AdminProvidersPage() {
                     <th className="py-2 pr-3">Provider</th>
                     <th className="py-2 pr-3">Route</th>
                     <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3">Latency</th>
-                    <th className="py-2">Fallback</th>
+                    <th className="py-2">Latency</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -652,11 +504,8 @@ export default function AdminProvidersPage() {
                           {ev.status}
                         </Badge>
                       </td>
-                      <td className="py-2 pr-3 tabular-nums text-muted">
+                      <td className="py-2 tabular-nums text-muted">
                         {ev.latencyMs}ms
-                      </td>
-                      <td className="py-2 text-muted">
-                        {ev.fallbackUsed ? "Yes" : "No"}
                       </td>
                     </tr>
                   ))}
@@ -666,71 +515,6 @@ export default function AdminProvidersPage() {
           )}
         </CardContent>
       </Card>
-
-      {/* Priority Change Confirmation Modal */}
-      {confirmChange && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-priority-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border-strong bg-charcoal p-6 shadow-2xl">
-            <div className="space-y-1">
-              <h2
-                id="confirm-priority-title"
-                className="text-lg font-bold text-warm-white"
-              >
-                Confirm Provider Priority Change
-              </h2>
-              <p className="text-xs text-muted">
-                This will update live API routing across all users and clear cached catalog metadata immediately.
-              </p>
-            </div>
-
-            <div className="space-y-2 rounded-xl border border-border bg-midnight p-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-muted">New Primary:</span>
-                <Badge variant="red">
-                  {getProviderDisplayName(confirmChange.targetPrimary)}
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted">New Secondary (Fallback):</span>
-                <Badge variant="gold">
-                  {getProviderDisplayName(confirmChange.targetSecondary)}
-                </Badge>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={savingPriority}
-                onClick={() => setConfirmChange(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={savingPriority}
-                onClick={() => void executePriorityChange(confirmChange)}
-              >
-                {savingPriority ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  "Confirm Priority Change"
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -77,7 +77,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
     details,
     season,
     episode,
-    canViewDiagnostics = process.env.NODE_ENV !== "production",
+    canViewDiagnostics = false,
   } = props;
   const player = useCinemaPlayer(props);
   const [menuPlacement, setMenuPlacement] = useState<MenuPlacement>("above");
@@ -205,23 +205,17 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
     : null;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] pb-3 sm:px-6 sm:pt-3 sm:pb-6 lg:px-8">
-      {/* Dedicated Top Back & Context Strip (hidden inside immersive fullscreen) */}
+    <div className="mx-auto w-full max-w-[1440px] pb-2 sm:px-6 sm:pt-3 sm:pb-5 lg:px-8">
+      {/* Single Top Back & Context Strip (hidden inside immersive fullscreen) */}
       {!player.isImmersive && (
         <div className="flex items-center justify-between gap-3 px-3 py-2 sm:px-0 sm:pb-3 sm:pt-0">
           <div className="flex min-w-0 items-center gap-2.5">
-            <BackButton fallbackHref={player.detailHref} label="Back" />
+            <BackButton fallbackHref="/" label="Back" />
             <span className="truncate text-xs text-muted sm:text-sm">
               {details.title}
               {formattedEpisodeTag ? ` · ${formattedEpisodeTag}` : ""}
             </span>
           </div>
-          <Link
-            href={player.detailHref}
-            className="hidden shrink-0 text-xs font-medium text-muted hover:text-warm-white sm:inline-flex"
-          >
-            Title Details
-          </Link>
         </div>
       )}
 
@@ -245,7 +239,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
           player.isImmersive
             ? "fixed inset-0 z-[100] h-[100dvh] w-[100vw] max-h-none max-w-none overflow-hidden rounded-none"
             : cn(
-                "mx-auto block overflow-visible sm:rounded-xl",
+                "mx-auto block min-h-[232px] overflow-visible sm:min-h-[320px] sm:rounded-xl",
                 player.aspectMetrics.isPortrait
                   ? "max-h-[74dvh] max-w-full"
                   : "max-h-[78dvh]"
@@ -286,7 +280,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
           {/* Top Scrim Overlay (pointer-events-none outer wrapper prevents gradient blocking center buttons) */}
           <div
             className={cn(
-              "pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 bg-gradient-to-b from-black/85 via-black/40 to-transparent px-3 pt-2 pb-4 transition-opacity duration-200 sm:px-5 sm:pt-4 sm:pb-8",
+              "pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 bg-gradient-to-b from-black/80 via-black/35 to-transparent px-3 pt-2 pb-2 transition-opacity duration-200 sm:gap-3 sm:px-5 sm:pt-3.5 sm:pb-6",
               player.isImmersive &&
                 "pt-[max(0.75rem,env(safe-area-inset-top))] px-[max(1rem,env(safe-area-inset-left))]",
               player.controlsVisible ? "opacity-100" : "opacity-0"
@@ -295,33 +289,23 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
             <div
               onClick={stopInteractionBubble}
               onPointerUp={stopInteractionBubble}
-              className="pointer-events-auto flex min-w-0 items-center gap-2.5 sm:gap-3"
+              className="pointer-events-auto flex min-w-0 items-center gap-2 sm:gap-3"
             >
-              {player.isImmersive ? (
+              {player.isImmersive && (
                 <button
                   type="button"
                   aria-label="Back from fullscreen"
                   onClick={() => void player.exitImmersive()}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/55 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/20 cursor-pointer"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black/60 px-2.5 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-10 sm:px-3 cursor-pointer"
                 >
-                  <ArrowLeft className="h-5 w-5" />
+                  <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span className="text-xs font-medium">Exit</span>
                 </button>
-              ) : (
-                <Link
-                  href={player.detailHref}
-                  aria-label="Back to title details"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/55 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span className="hidden text-xs font-medium sm:inline">
-                    Details
-                  </span>
-                </Link>
               )}
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-semibold text-warm-white drop-shadow sm:text-base">
+                  <p className="truncate text-xs font-semibold text-warm-white drop-shadow sm:text-base">
                     {details.title}
                   </p>
                   {player.selectedVariant && (
@@ -332,12 +316,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                 </div>
                 {(formattedEpisodeTag || showSpinner) && (
                   <p className="flex items-center gap-2 text-[11px] font-medium text-warm-white/75 sm:text-xs">
-                    {formattedEpisodeTag && (
-                      <span>
-                        {formattedEpisodeTag}
-                        {player.fallbackUsed ? " · Fallback Source" : ""}
-                      </span>
-                    )}
+                    {formattedEpisodeTag && <span>{formattedEpisodeTag}</span>}
                     {showSpinner && (
                       <span className="inline-flex items-center gap-1 text-[10px] text-warm-white/90">
                         <Loader2 className="h-3 w-3 animate-spin text-cinema-red" />
@@ -417,9 +396,9 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
             </div>
           </div>
 
-          {/* Center Cinema Controls (-10s / Play-Pause / +10s) */}
+          {/* Center Cinema Controls (-10s / Play-Pause / +10s) kept inside non-overlapping middle lane */}
           {showCenterPlayControl && (
-            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-5 sm:gap-12">
+            <div className="pointer-events-none absolute inset-x-0 top-11 bottom-[80px] z-30 flex items-center justify-center gap-4 sm:top-14 sm:bottom-[92px] sm:gap-12">
               <button
                 type="button"
                 aria-label="Seek backward 10 seconds"
@@ -428,10 +407,10 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                   e.stopPropagation();
                   player.seekBy(-10);
                 }}
-                className="pointer-events-auto flex h-11 w-11 flex-col items-center justify-center rounded-full bg-black/60 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-black/80 active:scale-95 sm:h-14 sm:w-14 cursor-pointer"
+                className="pointer-events-auto flex h-9 w-9 flex-col items-center justify-center rounded-full bg-black/60 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-black/80 active:scale-95 sm:h-14 sm:w-14 cursor-pointer"
               >
-                <RotateCcw className="h-4 w-4 sm:h-5 sm:w-5" />
-                <span className="mt-0.5 text-[9px] font-bold leading-none tabular-nums">
+                <RotateCcw className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                <span className="mt-0.5 text-[8px] font-bold leading-none tabular-nums sm:text-[9px]">
                   10
                 </span>
               </button>
@@ -439,9 +418,9 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
               {isActiveCenterSpinner ? (
                 <div
                   aria-label={player.loadingStageLabel}
-                  className="pointer-events-none flex h-12 w-12 items-center justify-center rounded-full bg-black/75 ring-1 ring-white/20 backdrop-blur-md sm:h-16 sm:w-16"
+                  className="pointer-events-none flex h-11 w-11 items-center justify-center rounded-full bg-black/75 ring-1 ring-white/20 backdrop-blur-md sm:h-16 sm:w-16"
                 >
-                  <Loader2 className="h-6 w-6 animate-spin text-cinema-red sm:h-7 sm:w-7" />
+                  <Loader2 className="h-5 w-5 animate-spin text-cinema-red sm:h-7 sm:w-7" />
                 </div>
               ) : (
                 <button
@@ -452,7 +431,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                     e.stopPropagation();
                     player.togglePlay();
                   }}
-                  className="pointer-events-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-cinema-red/90 text-warm-white shadow-[0_0_28px_rgba(201,29,46,0.55)] ring-2 ring-white/25 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-cinema-red active:scale-95 sm:h-16 sm:w-16 cursor-pointer"
+                  className="pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-cinema-red/90 text-warm-white shadow-[0_0_28px_rgba(201,29,46,0.55)] ring-2 ring-white/25 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-cinema-red active:scale-95 sm:h-16 sm:w-16 cursor-pointer"
                 >
                   {player.isPlaying ? (
                     <Pause className="h-5 w-5 fill-current sm:h-7 sm:w-7" />
@@ -470,10 +449,10 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                   e.stopPropagation();
                   player.seekBy(10);
                 }}
-                className="pointer-events-auto flex h-11 w-11 flex-col items-center justify-center rounded-full bg-black/60 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-black/80 active:scale-95 sm:h-14 sm:w-14 cursor-pointer"
+                className="pointer-events-auto flex h-9 w-9 flex-col items-center justify-center rounded-full bg-black/60 text-warm-white ring-1 ring-white/15 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-black/80 active:scale-95 sm:h-14 sm:w-14 cursor-pointer"
               >
-                <RotateCw className="h-4 w-4 sm:h-5 sm:w-5" />
-                <span className="mt-0.5 text-[9px] font-bold leading-none tabular-nums">
+                <RotateCw className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                <span className="mt-0.5 text-[8px] font-bold leading-none tabular-nums sm:text-[9px]">
                   10
                 </span>
               </button>
@@ -497,7 +476,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
 
           {/* Loading / Buffering Status Pill when controls auto-hidden */}
           {showSpinner && !showCenterPlayControl && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <div className="pointer-events-none absolute inset-x-0 top-11 bottom-[80px] z-20 flex items-center justify-center sm:top-14 sm:bottom-[92px]">
               <div className="inline-flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-medium text-warm-white ring-1 ring-white/15 backdrop-blur-md">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-cinema-red" />
                 <span>{player.loadingStageLabel}</span>
@@ -636,13 +615,13 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                         Replay
                       </Button>
                       <Link
-                        href={player.detailHref}
+                        href="/"
                         className={buttonVariants({
                           variant: "secondary",
                           size: "sm",
                         })}
                       >
-                        Back to Details
+                        Back to Home
                       </Link>
                     </div>
                   </>
@@ -695,10 +674,10 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
                         </Button>
                       ))}
                   <Link
-                    href={player.detailHref}
+                    href="/"
                     className={buttonVariants({ variant: "ghost", size: "sm" })}
                   >
-                    Back to Details
+                    Back to Home
                   </Link>
                 </div>
               </div>
@@ -737,7 +716,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
           onClick={stopInteractionBubble}
           onPointerUp={stopInteractionBubble}
           className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-3 pt-4 pb-2 transition-opacity duration-200 sm:px-5 sm:pt-8 sm:pb-4",
+            "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-2.5 pt-2 pb-1.5 transition-opacity duration-200 sm:px-5 sm:pt-8 sm:pb-4",
             !player.isImmersive && "sm:rounded-b-xl",
             player.isImmersive &&
               "pb-[max(0.75rem,env(safe-area-inset-bottom))] px-[max(1rem,env(safe-area-inset-left))]",
@@ -766,7 +745,7 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
           {/* Single-Row Bottom Controls Bar */}
           <div
             className={cn(
-              "mt-0.5 flex items-center justify-between gap-2",
+              "-mt-0.5 flex items-center justify-between gap-1.5 sm:mt-0.5 sm:gap-2",
               player.controlsVisible ? "pointer-events-auto" : "pointer-events-none"
             )}
           >
@@ -974,31 +953,32 @@ export function CinemaPlayerShell(props: CinemaPlayerShellProps) {
       </div>
 
       {/* Compact Title Strip Below Player */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-0">
+      <div className="mt-2.5 flex items-center justify-between gap-2 px-3 sm:mt-3 sm:px-0">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-base font-bold text-warm-white sm:text-xl">
               {details.title}
               {player.isSeries ? ` · S${season} E${episode}` : ""}
             </h1>
-            {player.fallbackUsed && <Badge variant="gold">Fallback Active</Badge>}
           </div>
-          <p className="text-xs text-muted">
-            Source:{" "}
-            {(player.bundle?.provider || details.provider) === "jsmoviebox"
-              ? "JSMovieBox (jsmoviebox)"
-              : "MovieBox (moviebox)"}
-            {player.selectedVariant ? ` · ${player.selectedVariant.label}` : ""}
-            {player.videoDimensions
-              ? ` · ${player.videoDimensions.width}×${player.videoDimensions.height}`
-              : ""}
-          </p>
+          {(player.selectedVariant || player.videoDimensions) && (
+            <p className="text-xs text-muted">
+              {[
+                player.selectedVariant?.label ?? null,
+                player.videoDimensions
+                  ? `${player.videoDimensions.width}×${player.videoDimensions.height}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           {player.qualityNotice && (
             <p className="mt-0.5 text-[11px] text-gold">{player.qualityNotice}</p>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {canViewDiagnostics && (
             <Button
               variant="ghost"

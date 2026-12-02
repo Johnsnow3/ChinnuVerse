@@ -6,7 +6,20 @@ import {
 } from "../url-guard";
 
 describe("SSRF URL allowlist & log sanitization", () => {
-  it("allows verified MovieBox relay and CDN hosts", () => {
+  it("allows verified JSMovieBox relay and CDN hosts and blocks disabled MovieBox proxy host", () => {
+    expect(
+      validateAllowedMediaUrl(
+        "https://proxy.fastdevelopers.in/api/proxy?url=" +
+          encodeURIComponent("https://bcdnxw.hakunaymatata.com/resource/vid.mp4")
+      ).valid
+    ).toBe(true);
+
+    expect(
+      validateAllowedMediaUrl(
+        "https://h5.aoneroom.com/subtitle/test.srt?Policy=abc"
+      ).valid
+    ).toBe(true);
+
     expect(
       validateAllowedMediaUrl(
         "https://proxy.cinemind.name.ng/api/proxy?url=" +
@@ -14,18 +27,11 @@ describe("SSRF URL allowlist & log sanitization", () => {
             "https://cacdn.hakunaymatata.com/subtitle/test.srt?Policy=abc"
           )
       ).valid
-    ).toBe(true);
-
-    expect(
-      validateAllowedMediaUrl(
-        "https://proxy.fastdevelopers.in/api/proxy?url=" +
-          encodeURIComponent("https://bcdnxw.hakunaymatata.com/resource/vid.mp4")
-      ).valid
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("rejects private IPs, localhost, HTTP, credentials, and unallowlisted nested targets", () => {
-    expect(validateAllowedMediaUrl("http://proxy.cinemind.name.ng/a").valid).toBe(
+    expect(validateAllowedMediaUrl("http://proxy.fastdevelopers.in/a").valid).toBe(
       false
     );
     expect(validateAllowedMediaUrl("https://127.0.0.1/secret").valid).toBe(false);
@@ -34,11 +40,11 @@ describe("SSRF URL allowlist & log sanitization", () => {
     );
     expect(validateAllowedMediaUrl("https://192.168.1.5/test").valid).toBe(false);
     expect(
-      validateAllowedMediaUrl("https://user:pass@proxy.cinemind.name.ng/x").valid
+      validateAllowedMediaUrl("https://user:pass@proxy.fastdevelopers.in/x").valid
     ).toBe(false);
     expect(
       validateAllowedMediaUrl(
-        "https://proxy.cinemind.name.ng/api/proxy?url=" +
+        "https://proxy.fastdevelopers.in/api/proxy?url=" +
           encodeURIComponent("https://evil.attacker.invalid/pwn")
       ).valid
     ).toBe(false);

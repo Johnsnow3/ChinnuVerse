@@ -95,6 +95,19 @@
     linear-gradient(90deg, rgba(11, 11, 13, 0.88) 0%, rgba(11, 11, 13, 0.45) 45%, rgba(11, 11, 13, 0.15) 100%);
 }
 
+@keyframes cv-download-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.cv-download-sweep {
+  animation: cv-download-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -79,33 +79,41 @@ describe("M3 provider payload normalization on sanitized M0 fixtures", () => {
     expect(series.seasons[0]?.availableEpisodes).toEqual([1, 2, 4, 5, 6, 7]);
   });
 
-  it("separates playable streams from vipLocked downloads cleanly on Titanic fixture", () => {
-    const mediaRaw = upstreamMediaSchema.parse(
-      readFixture("primary-media-movie.json")
+  it("separates playable JSMovieBox streams cleanly and rejects blocked MovieBox proxy hosts", () => {
+    const jsMediaRaw = upstreamMediaSchema.parse(
+      readFixture("fallback-media-movie.json")
     );
-    const bundle = normalizeMediaBundle(
-      "moviebox",
+    const jsBundle = normalizeMediaBundle(
+      "jsmoviebox",
       {
         subjectId: "5390197429792821032",
         detailPath: "titanic-m7a9yt0abq6",
         season: 0,
         episode: 0,
       },
-      mediaRaw
+      jsMediaRaw
     );
 
-    expect(bundle.hasResource).toBe(true);
-    // 360p (from downloads.streamUrl), 480p, 720p, 1080p (from streams[])
-    expect(bundle.streams.map((s) => s.label)).toEqual([
-      "360p",
-      "480p",
-      "720p",
-      "1080p",
-    ]);
-    // 1080p download is vipLocked:true with empty URL, so excluded from downloads
-    expect(bundle.downloads.map((d) => d.label)).toEqual(["360p", "480p", "720p"]);
-    expect(bundle.captions.length).toBe(14);
-    expect(bundle.captions[0]?.url).toContain("proxy.cinemind.name.ng");
+    expect(jsBundle.hasResource).toBe(true);
+    expect(jsBundle.streams.length).toBeGreaterThan(0);
+    expect(jsBundle.streams[0]?.url).toContain("proxy.fastdevelopers.in");
+
+    // Disabled legacy MovieBox proxy hosts (proxy.cinemind.name.ng) are stripped by SSRF allowlist
+    const legacyMediaRaw = upstreamMediaSchema.parse(
+      readFixture("primary-media-movie.json")
+    );
+    const legacyBundle = normalizeMediaBundle(
+      "jsmoviebox",
+      {
+        subjectId: "5390197429792821032",
+        detailPath: "titanic-m7a9yt0abq6",
+        season: 0,
+        episode: 0,
+      },
+      legacyMediaRaw
+    );
+    expect(legacyBundle.streams).toEqual([]);
+    expect(legacyBundle.captions).toEqual([]);
   });
 
   it("handles missing episode S1E3 fixture as empty non-playable resource", () => {

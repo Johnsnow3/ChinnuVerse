@@ -11,7 +11,8 @@ import type { MediaResolutionBundle, ProviderKey } from "@/types/media";
 export const dynamic = "force-dynamic";
 
 function parseProvider(raw: string): ProviderKey | null {
-  if (raw === "moviebox" || raw === "jsmoviebox") return raw;
+  // Keep legacy /movie/moviebox/:id URLs valid while routing strictly through JSMovieBox
+  if (raw === "jsmoviebox" || raw === "moviebox") return "jsmoviebox";
   return null;
 }
 
@@ -25,7 +26,7 @@ export async function generateMetadata({
   if (!provider) return { title: "Title Not Found" };
 
   try {
-    const details = await getMovieProviderService().getDetails(subjectId, provider);
+    const details = await getMovieProviderService().getDetails(subjectId);
     return {
       title: details.year ? `${details.title} (${details.year})` : details.title,
       description: details.overview || `Watch and explore ${details.title} on ChinnuVerse.`,
@@ -53,26 +54,26 @@ export default async function MovieDetailPage({
 
   let details;
   try {
-    details = await service.getDetails(subjectId, provider);
+    details = await service.getDetails(subjectId);
   } catch {
     return (
       <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
         <ErrorState
           title="Movie details unavailable"
-          description="This title could not be found or upstream catalog providers are currently unavailable."
-          secondaryHref="/discover"
-          secondaryLabel="Back to Discover"
+          description="This title could not be found or the catalog provider is currently unavailable."
+          secondaryHref="/"
+          secondaryLabel="Back to Home"
         />
       </div>
     );
   }
 
   if (details.mediaType === "series") {
-    redirect(`/series/${encodeURIComponent(details.provider)}/${encodeURIComponent(details.subjectId)}`);
+    redirect(`/series/jsmoviebox/${encodeURIComponent(details.subjectId)}`);
   }
 
   const [recsRes, mediaRes] = await Promise.allSettled([
-    service.getRecommendations(subjectId, details.provider, 1, 18),
+    service.getRecommendations(subjectId, "jsmoviebox", 1, 18),
     details.hasResource && details.detailPath
       ? service.getMediaBundle({
           subjectId: details.subjectId,

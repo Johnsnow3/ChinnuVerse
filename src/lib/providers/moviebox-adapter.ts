@@ -56,7 +56,7 @@ class MovieBoxCompatibleProvider implements MovieProvider {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.fetchImpl = options.fetchImpl;
     this.filterAdult = options.filterAdult ?? true;
-    this.timeoutMs = options.timeoutMs ?? 8000;
+    this.timeoutMs = options.timeoutMs ?? 12_000;
   }
 
   private buildUrl(pathname: string, query?: Record<string, string | number>): string {
@@ -270,12 +270,6 @@ class MovieBoxCompatibleProvider implements MovieProvider {
         error: err instanceof Error ? err.message : "Healthcheck failed",
       };
     }
-  }
-}
-
-export class MovieBoxProvider extends MovieBoxCompatibleProvider {
-  constructor(baseUrl: string, options: AdapterOptions = {}) {
-    super("moviebox", baseUrl, options);
   }
 }
 

@@ -111,8 +111,8 @@ describe("M7 DownloadManagerModal & /downloads History", () => {
     fireEvent.click(screen.getByRole("button", { name: /Confirm & Download/i }));
     await waitFor(() => {
       expect(
-        screen.getByText("Handed off to your browser's download manager")
-      ).toBeTruthy();
+        screen.getAllByText("Download started in your browser").length
+      ).toBeGreaterThan(0);
     });
 
     const hist = readDownloadHistory();
@@ -228,8 +228,8 @@ describe("M7 DownloadManagerModal & /downloads History", () => {
     fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
     await waitFor(() => {
       expect(
-        screen.getByText("Handed off to your browser's download manager")
-      ).toBeTruthy();
+        screen.getAllByText("Download started in your browser").length
+      ).toBeGreaterThan(0);
     });
 
     // Now render /downloads page and verify history + Clear History
@@ -312,7 +312,9 @@ describe("M7 DownloadManagerModal & /downloads History", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("JSMovieBox")).toBeTruthy();
+      expect(screen.getByText("Offline Download")).toBeTruthy();
+      expect(screen.queryByText(/JSMovieBox/i)).toBeNull();
+      expect(screen.queryByText(/MovieBox/i)).toBeNull();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Download 360p/i }));

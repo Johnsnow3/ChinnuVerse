@@ -9,7 +9,7 @@ import type { MediaResolutionBundle, ProviderKey } from "@/types/media";
 export const dynamic = "force-dynamic";
 
 function parseProvider(raw: string): ProviderKey | null {
-  if (raw === "moviebox" || raw === "jsmoviebox") return raw;
+  if (raw === "jsmoviebox" || raw === "moviebox") return "jsmoviebox";
   return null;
 }
 
@@ -26,7 +26,7 @@ export async function generateMetadata({
   if (!provider) return { title: "Player" };
 
   try {
-    const details = await getMovieProviderService().getDetails(subjectId, provider);
+    const details = await getMovieProviderService().getDetails(subjectId);
     const suffix =
       details.mediaType === "series"
         ? ` · S${sp.season || 1} E${sp.episode || 1}`
@@ -61,15 +61,15 @@ export default async function WatchPage({
 
   let details;
   try {
-    details = await service.getDetails(subjectId, provider);
+    details = await service.getDetails(subjectId);
   } catch {
     return (
       <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8">
         <ErrorState
           title="Unable to load player title"
-          description="Could not fetch metadata for this movie or series. Please return to discovery or try again."
-          secondaryHref="/discover"
-          secondaryLabel="Browse Catalog"
+          description="Could not fetch metadata for this movie or series right now. Please return Home and try again."
+          secondaryHref="/"
+          secondaryLabel="Back to Home"
         />
       </div>
     );
@@ -133,14 +133,14 @@ export default async function WatchPage({
     <CinemaPlayerShell
       details={details}
       initialBundle={initialBundle}
-      initialFallbackUsed={Boolean(initialBundle?.fallbackUsed)}
+      initialFallbackUsed={false}
       season={season}
       episode={episode}
       initialQualityParam={
         qualityParam && Number.isFinite(qualityParam) ? qualityParam : null
       }
       initialResolveError={initialResolveError}
-      canViewDiagnostics={process.env.NODE_ENV !== "production" || isAdminUser}
+      canViewDiagnostics={isAdminUser}
     />
   );
 }

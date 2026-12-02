@@ -97,7 +97,7 @@ export default async function DiscoverPage({
 
   const initialError =
     !homepage && trendingItems.length === 0 && indianData.items.length === 0
-      ? "Both catalog providers failed to respond."
+      ? "Catalog service temporarily failed to respond."
       : null;
 
   const sections = [

@@ -56,15 +56,16 @@ export type StreamStage =
 
 export interface MediaProbeDiagnostics {
   ok: boolean;
-  statusCode: number | null;
-  contentType: string | null;
-  contentLength: string | null;
-  acceptRanges: string | null;
-  contentRange: string | null;
+  expiredLikely?: boolean;
+  retryable?: boolean;
+  statusCode?: number | null;
+  contentType?: string | null;
+  contentLength?: string | null;
+  acceptRanges?: string | null;
+  contentRange?: string | null;
   host?: string;
   endpointLabel?: string;
   elapsedMs?: number;
-  expiredLikely?: boolean;
   upstreamError?: string;
 }
 
@@ -104,39 +105,44 @@ function classifyPlaybackErrorMessage(params: {
   videoErrorCode?: number;
   probe?: MediaProbeDiagnostics | null;
 }): string {
-  const { provider, qualityLabel, codec, videoErrorCode, probe } = params;
+  const { qualityLabel, codec, videoErrorCode, probe } = params;
   const status = probe?.statusCode ?? null;
   const ct = (probe?.contentType || "").toLowerCase();
 
-  if (status === 401 || status === 410 || (status === 403 && probe?.expiredLikely)) {
-    return `This source has expired (${provider} at ${qualityLabel}). Fetching a fresh source may help.`;
+  if (
+    probe?.expiredLikely ||
+    status === 401 ||
+    status === 410
+  ) {
+    return `This playback session expired at ${qualityLabel}. Press Retry to refresh the stream.`;
   }
   if (status === 403 || status === 429) {
-    return `The media request was blocked (HTTP ${status} from ${provider} at ${qualityLabel}). Press Retry or try another quality manually.`;
+    return `The stream at ${qualityLabel} was temporarily unavailable. Press Retry or choose another quality.`;
   }
   if (
+    probe?.retryable ||
     (status !== null && status >= 500) ||
     probe?.upstreamError?.toLowerCase().includes("did not respond") ||
     probe?.upstreamError?.toLowerCase().includes("timed out")
   ) {
-    return `Source resolved, but the video host did not respond (${provider} at ${qualityLabel}). Press Retry or pick another quality manually.`;
+    return `The stream host did not respond in time at ${qualityLabel}. Press Retry or select another quality.`;
   }
   if (ct && (ct.includes("text/") || ct.includes("json") || ct.includes("html"))) {
-    return `Source resolved, but the video host returned an invalid response instead of video (${provider} at ${qualityLabel}).`;
+    return `Playback stream data at ${qualityLabel} was invalid. Press Retry or pick another quality.`;
   }
   if (codec?.toLowerCase() === "hevc" && videoErrorCode === 4) {
-    return `${qualityLabel} uses HEVC encoding. The browser could not decode this video format — select an H.264 quality manually or retry.`;
+    return `${qualityLabel} uses HEVC encoding, which your browser cannot decode — choose another quality or press Retry.`;
   }
   if ((status === 200 || status === 206) && (videoErrorCode === 3 || videoErrorCode === 4)) {
-    return `The browser could not decode this video format (${qualityLabel}, ${provider}). Try another quality manually.`;
+    return `Your browser could not decode ${qualityLabel}. Try selecting another quality.`;
   }
   if (videoErrorCode === 4) {
-    return `Stream format or signed URL at ${qualityLabel} (${provider}) failed to load. Press Retry or choose another quality manually.`;
+    return `Unable to start playback at ${qualityLabel}. Press Retry or choose another quality.`;
   }
   if (videoErrorCode === 2) {
-    return `Source resolved, but the video host did not respond at ${qualityLabel} (${provider}). Press Retry or check your connection.`;
+    return `Network connection interrupted at ${qualityLabel}. Check your connection and press Retry.`;
   }
-  return `Playback failed on ${provider} at ${qualityLabel}. Press Retry or select another quality manually.`;
+  return `Playback failed at ${qualityLabel}. Press Retry or select another quality.`;
 }
 
 export const MEDIA_STARTUP_GRACE_MS = 35_000;
@@ -793,10 +799,8 @@ export function useCinemaPlayer({
       setIsBuffering(false);
       setSwitchingStatus(null);
       setStreamStage("error");
-      const activeProvider =
-        latestRef.current.bundle?.provider ?? latestRef.current.details.provider;
       setPlaybackError(
-        `The stream is still loading or timed out from ${activeProvider} at ${variant.label}. Check your connection and press Retry, or pick another quality manually.`
+        `The stream is taking too long to start at ${variant.label}. Check your connection and press Retry, or pick another quality manually.`
       );
     };
 
@@ -1100,7 +1104,7 @@ export function useCinemaPlayer({
           .then(async (res) => {
             if (!res.ok) return null;
             const json = (await res.json()) as Partial<MediaProbeDiagnostics>;
-            if (typeof json?.ok !== "boolean" || !("statusCode" in json)) {
+            if (typeof json?.ok !== "boolean") {
               return null;
             }
             return json as MediaProbeDiagnostics;
@@ -1129,16 +1133,19 @@ export function useCinemaPlayer({
             // Transient upstream proxy 5xx/429/network error (Chrome reports these as code=4):
             // permit one bounded retry at the exact same quality before terminal error.
             const retryableHttp =
-              probe.statusCode === null ||
-              probe.statusCode >= 500 ||
-              probe.statusCode === 429;
+              typeof probe.retryable === "boolean"
+                ? probe.retryable
+                : probe.statusCode === null ||
+                  probe.statusCode === undefined ||
+                  probe.statusCode >= 500 ||
+                  probe.statusCode === 429;
             if (
               !probe.ok &&
               retryableHttp &&
               startupRetriesRef.current < MAX_STARTUP_RETRIES_PER_ATTEMPT
             ) {
               scheduleSameQualityRetry(
-                `Upstream media host interrupted at ${currentVariant.label} — retrying same quality...`
+                `Connection interrupted at ${currentVariant.label} — retrying same quality...`
               );
               return;
             }

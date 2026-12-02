@@ -183,7 +183,7 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
     }
   });
 
-  it("returns default JSMovieBox Primary -> MovieBox Secondary via GET and supports valid PUT & swap", async () => {
+  it("enforces JSMovieBox-only via GET, rejects MovieBox PUT & swap-priority with 400, and supports JSMovieBox health checks", async () => {
     mockAuth(true);
     const fakeDb = makeFakeSupabase();
     vi.spyOn(sbServer, "createSupabaseAdminClient").mockReturnValue(fakeDb.client);
@@ -193,7 +193,7 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
       clearCache: clearCacheSpy,
       probeProviders: vi.fn(),
       probeProvider: vi.fn().mockResolvedValue({
-        provider: "moviebox",
+        provider: "jsmoviebox",
         healthy: true,
         latencyMs: 95,
         statusCode: 200,
@@ -201,8 +201,9 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
       }),
       getDiagnostics: () => ({
         cache: { size: 4 },
+        singleProviderMode: true,
+        primaryProvider: "jsmoviebox",
         circuits: {
-          moviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
           jsmoviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
         },
       }),
@@ -214,14 +215,14 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
     expect(getRes.status).toBe(200);
     const getBody = await getRes.json();
     expect(getBody.primaryProvider).toBe("jsmoviebox");
-    expect(getBody.secondaryProvider).toBe("moviebox");
+    expect(getBody.secondaryProvider).toBeNull();
+    expect(getBody.singleProviderMode).toBe(true);
+    expect(getBody.providers.length).toBe(1);
     expect(getBody.providers[0].id).toBe("jsmoviebox");
     expect(getBody.providers[0].role).toBe("Primary");
-    expect(getBody.providers[1].id).toBe("moviebox");
-    expect(getBody.providers[1].role).toBe("Secondary");
 
-    // Promote MovieBox to Primary via PUT
-    const putRes = await providerSettingsPUT(
+    // Reject attempts to switch Primary to disabled MovieBox
+    const putMovieBoxRes = await providerSettingsPUT(
       new NextRequest("http://localhost:3000/api/admin/provider-settings", {
         method: "PUT",
         body: JSON.stringify({
@@ -230,42 +231,43 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
         }),
       })
     );
-    expect(putRes.status).toBe(200);
-    const putBody = await putRes.json();
-    expect(putBody.primaryProvider).toBe("moviebox");
-    expect(putBody.secondaryProvider).toBe("jsmoviebox");
-    expect(clearCacheSpy).toHaveBeenCalledTimes(1);
-    expect(fakeDb.getStoredRow().primary_provider).toBe("moviebox");
-    expect(fakeDb.getAudits()[0]?.action).toBe("update_provider_priority");
+    expect(putMovieBoxRes.status).toBe(400);
+    expect(clearCacheSpy).not.toHaveBeenCalled();
 
-    // Verify legacy /api/admin/providers endpoints summary reflects updated priority
+    // Verify /api/admin/providers endpoint reports JSMovieBox exclusively
     const legacyRes = await legacyProvidersGET(
       new NextRequest("http://localhost:3000/api/admin/providers")
     );
     const legacyBody = await legacyRes.json();
-    expect(legacyBody.endpoints.primaryHost).toBe("https://movieboxapi.vercel.app");
-    expect(legacyBody.endpoints.fallbackHost).toBe("https://jsmovieboxapi.vercel.app");
+    expect(legacyBody.endpoints.primaryHost).toBe("https://jsmovieboxapi.vercel.app");
+    expect(legacyBody.endpoints.fallbackHost).toBeUndefined();
 
-    // Swap back to JSMovieBox via POST swap-priority
+    // Swap priority endpoint is disabled
     const swapRes = await swapPriorityPOST(
       new NextRequest(
         "http://localhost:3000/api/admin/providers/swap-priority",
         { method: "POST" }
       )
     );
-    expect(swapRes.status).toBe(200);
-    const swapBody = await swapRes.json();
-    expect(swapBody.primaryProvider).toBe("jsmoviebox");
-    expect(swapBody.secondaryProvider).toBe("moviebox");
-    expect(clearCacheSpy).toHaveBeenCalledTimes(2);
+    expect(swapRes.status).toBe(400);
 
-    // Trigger per-provider health check
-    const healthRes = await singleHealthPOST(
+    // Reject disabled MovieBox health probe
+    const movieboxHealthRes = await singleHealthPOST(
       new NextRequest(
         "http://localhost:3000/api/admin/providers/moviebox/health",
         { method: "POST" }
       ),
       { params: Promise.resolve({ provider: "moviebox" }) }
+    );
+    expect(movieboxHealthRes.status).toBe(400);
+
+    // Trigger JSMovieBox health check
+    const healthRes = await singleHealthPOST(
+      new NextRequest(
+        "http://localhost:3000/api/admin/providers/jsmoviebox/health",
+        { method: "POST" }
+      ),
+      { params: Promise.resolve({ provider: "jsmoviebox" }) }
     );
     expect(healthRes.status).toBe(200);
     const healthBody = await healthRes.json();
@@ -313,8 +315,9 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
       clearCache: clearCacheSpy,
       getDiagnostics: () => ({
         cache: { size: 2 },
+        singleProviderMode: true,
+        primaryProvider: "jsmoviebox",
         circuits: {
-          moviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
           jsmoviebox: { state: "closed", consecutiveFailures: 0, cooldownRemainingMs: 0 },
         },
       }),
@@ -323,7 +326,7 @@ describe("Admin API Provider Priority Endpoints & Security", () => {
     const failRes = await providerSettingsPUT(
       new NextRequest("http://localhost:3000/api/admin/provider-settings", {
         method: "PUT",
-        body: JSON.stringify({ primaryProvider: "moviebox" }),
+        body: JSON.stringify({ primaryProvider: "jsmoviebox" }),
       })
     );
     expect(failRes.status).toBe(500);

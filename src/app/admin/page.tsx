@@ -34,14 +34,15 @@ interface OverviewResponse {
   };
   providerPriority?: {
     primaryProvider: "moviebox" | "jsmoviebox";
-    secondaryProvider: "moviebox" | "jsmoviebox";
+    secondaryProvider: "moviebox" | "jsmoviebox" | null;
+    singleProviderMode?: boolean;
     primaryName: string;
-    secondaryName: string;
+    secondaryName: string | null;
   };
   providerDiagnostics: {
     cache: { size: number };
+    singleProviderMode?: boolean;
     circuits: {
-      moviebox: { state: string; consecutiveFailures: number };
       jsmoviebox: { state: string; consecutiveFailures: number };
     };
   };
@@ -192,36 +193,20 @@ export default function AdminOverviewPage() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            {(
-              [
-                {
-                  role: "Primary",
-                  key: data.providerPriority?.primaryProvider ?? "jsmoviebox",
-                  name: data.providerPriority?.primaryName ?? "JSMovieBox API",
-                },
-                {
-                  role: "Secondary",
-                  key: data.providerPriority?.secondaryProvider ?? "moviebox",
-                  name: data.providerPriority?.secondaryName ?? "MovieBox API",
-                },
-              ] as const
-            ).map((entry) => {
-              const state = data.providerDiagnostics.circuits[entry.key].state;
+            {(() => {
+              const state = data.providerDiagnostics.circuits.jsmoviebox.state;
               const isClosed = state.toUpperCase() === "CLOSED";
               return (
-                <div
-                  key={entry.key}
-                  className="flex items-center justify-between rounded-xl border border-border bg-midnight p-3"
-                >
+                <div className="flex items-center justify-between rounded-xl border border-border bg-midnight p-3">
                   <span className="font-medium text-warm-white">
-                    {entry.role} ({entry.name})
+                    Sole Primary ({data.providerPriority?.primaryName ?? "JSMovieBox API"})
                   </span>
                   <Badge variant={isClosed ? "success" : "red"}>
                     {state.toUpperCase()}
                   </Badge>
                 </div>
               );
-            })}
+            })()}
             <p className="text-muted">
               Active metadata cache entries:{" "}
               <strong className="text-warm-white">

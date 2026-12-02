@@ -15,7 +15,7 @@ describe("server env validation", () => {
     resetServerEnvCacheForTest();
   });
 
-  it("provides valid default provider URLs without requiring Supabase yet", () => {
+  it("provides verified JSMovieBox API URL without requiring Supabase yet", () => {
     delete process.env.MOVIEBOX_API_BASE_URL;
     delete process.env.JSMOVIEBOX_API_BASE_URL;
     delete process.env.SUPABASE_URL;
@@ -26,7 +26,6 @@ describe("server env validation", () => {
     resetServerEnvCacheForTest();
 
     const env = getServerEnv();
-    expect(env.MOVIEBOX_API_BASE_URL).toBe("https://movieboxapi.vercel.app");
     expect(env.JSMOVIEBOX_API_BASE_URL).toBe("https://jsmovieboxapi.vercel.app");
 
     const sb = getResolvedSupabaseConfig();
@@ -58,18 +57,19 @@ describe("server env validation", () => {
     ]);
   });
 
-  it("repairs lookalike or swapped provider hosts so JSMovieBox never silently routes to MovieBox or dead 404 domains", () => {
+  it("repairs lookalike or dead hosts so JSMovieBox exclusively resolves to https://jsmovieboxapi.vercel.app", () => {
     process.env.JSMOVIEBOX_API_BASE_URL = "https://movieboxapi.vercel.app";
     process.env.MOVIEBOX_API_BASE_URL = "https://moviebox.vercel.app";
     resetServerEnvCacheForTest();
 
     const env = getServerEnv();
     expect(env.JSMOVIEBOX_API_BASE_URL).toBe("https://jsmovieboxapi.vercel.app");
-    expect(env.MOVIEBOX_API_BASE_URL).toBe("https://movieboxapi.vercel.app");
 
     const diag = getSafeEnvDiagnostics();
+    expect(diag.primaryProvider).toBe("jsmoviebox");
+    expect(diag.singleProviderMode).toBe(true);
+    expect(diag.fallbackProviderConfigured).toBe(false);
     expect(diag.jsmovieboxHost).toBe("https://jsmovieboxapi.vercel.app");
-    expect(diag.movieboxHost).toBe("https://movieboxapi.vercel.app");
     expect(diag.configWarnings.length).toBe(2);
 
     process.env.JSMOVIEBOX_API_BASE_URL = "https://jsmoviebox.vercel.app";

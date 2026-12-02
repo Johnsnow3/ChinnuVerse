@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as authMod from "@/lib/admin/auth";
 import { POST } from "../media/probe/route";
 
 describe("POST /api/media/probe", () => {
@@ -17,7 +18,7 @@ describe("POST /api/media/probe", () => {
     expect(res.status).toBe(403);
   });
 
-  it("probes 1 byte with Range header, redacts signed tokens, and reports MP4 206 headers", async () => {
+  it("returns redacted boolean flags for non-admins and full Range headers + redacted endpoint for admins", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(new Uint8Array([0, 1]), {
         status: 206,
@@ -33,13 +34,42 @@ describe("POST /api/media/probe", () => {
     const signedUrl =
       "https://proxy.fastdevelopers.in/api/proxy?url=https%3A%2F%2Fbcdnxw.hakunaymatata.com%2Fv.mp4%3Fsign%3Dsecret_tok%26t%3D9999999";
 
-    const res = await POST(
+    vi.spyOn(authMod, "isCurrentRequestAdmin").mockResolvedValueOnce(false);
+    const guestRes = await POST(
       new NextRequest("http://localhost:3000/api/media/probe", {
         method: "POST",
         body: JSON.stringify({ url: signedUrl }),
       })
     );
-    expect(res.status).toBe(200);
+    expect(guestRes.status).toBe(200);
+    const guestJson = await guestRes.json();
+    expect(guestJson).toEqual({
+      ok: true,
+      expiredLikely: false,
+      retryable: false,
+    });
+    expect(guestJson.endpointLabel).toBeUndefined();
+    expect(guestJson.host).toBeUndefined();
+
+    vi.spyOn(authMod, "isCurrentRequestAdmin").mockResolvedValueOnce(true);
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(new Uint8Array([0, 1]), {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-length": "2",
+          "accept-ranges": "bytes",
+          "content-range": "bytes 0-1/183816875",
+        },
+      })
+    );
+    const adminRes = await POST(
+      new NextRequest("http://localhost:3000/api/media/probe", {
+        method: "POST",
+        body: JSON.stringify({ url: signedUrl }),
+      })
+    );
+    expect(adminRes.status).toBe(200);
     expect(fetchSpy).toHaveBeenCalledWith(
       signedUrl,
       expect.objectContaining({
@@ -47,7 +77,7 @@ describe("POST /api/media/probe", () => {
       })
     );
 
-    const bodyText = await res.text();
+    const bodyText = await adminRes.text();
     const json = JSON.parse(bodyText);
     expect(json.ok).toBe(true);
     expect(json.statusCode).toBe(206);
@@ -60,6 +90,7 @@ describe("POST /api/media/probe", () => {
   });
 
   it("flags expiredLikely on HTTP 403/410 from upstream media host", async () => {
+    vi.spyOn(authMod, "isCurrentRequestAdmin").mockResolvedValueOnce(true);
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("Expired", {
         status: 410,

@@ -103,9 +103,10 @@ export async function GET(request: NextRequest) {
       counts,
       providerPriority: {
         primaryProvider: prioritySettings.primaryProvider,
-        secondaryProvider: prioritySettings.secondaryProvider,
-        primaryName: catalog[prioritySettings.primaryProvider].name,
-        secondaryName: catalog[prioritySettings.secondaryProvider].name,
+        secondaryProvider: null,
+        singleProviderMode: true,
+        primaryName: catalog.jsmoviebox.name,
+        secondaryName: null,
       },
       providerDiagnostics: diagnostics,
       recentProviderEvents: recentEvents,

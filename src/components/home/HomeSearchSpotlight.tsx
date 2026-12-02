@@ -55,10 +55,10 @@ export function HomeSearchSpotlight({
   return (
     <section
       aria-label="Quick catalog search"
-      className="relative rounded-2xl border border-border bg-charcoal/90 p-5 md:p-7"
+      className="relative overflow-x-clip rounded-2xl border border-border bg-charcoal/90 p-4 sm:p-5 md:p-7"
     >
-      <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-        <div className="space-y-1.5">
+      <div className="grid min-w-0 w-full gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+        <div className="min-w-0 space-y-1.5">
           <h2 className="text-lg font-semibold text-warm-white md:text-xl">
             Find your next watch in seconds
           </h2>
@@ -67,7 +67,7 @@ export function HomeSearchSpotlight({
           </p>
         </div>
 
-        <div className="relative">
+        <div className="relative min-w-0 w-full">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -78,7 +78,7 @@ export function HomeSearchSpotlight({
                 router.push("/search");
               }
             }}
-            className="flex h-12 items-center gap-2 rounded-full border border-border-strong bg-midnight px-4 focus-within:border-cinema-red"
+            className="flex h-12 w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-full border border-border-strong bg-midnight pl-3.5 pr-1.5 sm:px-4 focus-within:border-cinema-red"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-cinema-red" />
@@ -93,7 +93,7 @@ export function HomeSearchSpotlight({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Try Inception, Titanic, Breaking Bad..."
               aria-label="Search titles from homepage"
-              className="h-full flex-1 bg-transparent text-sm text-warm-white placeholder:text-muted-2 focus:outline-none"
+              className="h-full min-w-0 w-0 flex-1 bg-transparent text-sm text-warm-white placeholder:text-muted-2 focus:outline-none"
             />
             {query && (
               <button
@@ -103,14 +103,14 @@ export function HomeSearchSpotlight({
                   setQuery("");
                   setSuggestions([]);
                 }}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:text-warm-white cursor-pointer"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:text-warm-white cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
             <button
               type="submit"
-              className="inline-flex h-8 items-center gap-1 rounded-full bg-cinema-red px-4 text-xs font-semibold text-warm-white transition-colors hover:bg-cinema-red-hover cursor-pointer"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-cinema-red px-3.5 sm:px-4 text-xs font-semibold text-warm-white transition-colors hover:bg-cinema-red-hover cursor-pointer"
             >
               Search
             </button>

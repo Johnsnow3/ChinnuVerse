@@ -121,20 +121,15 @@ export function SiteHeader() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-3 px-4 md:px-8">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
           {/* Left: Brand */}
-          <div className="flex items-center gap-7">
+          <div className="flex min-w-0 items-center gap-3 md:gap-7">
             <Link
               href="/"
               aria-label="ChinnuVerse Home"
-              className="rounded-lg py-1 transition-opacity hover:opacity-90"
+              className="flex shrink-0 items-center rounded-lg py-1 transition-opacity hover:opacity-90"
             >
-              <span className="hidden min-[370px]:inline-flex">
-                <ChinnuVerseLogo variant="navbar" size="sm" />
-              </span>
-              <span className="inline-flex min-[370px]:hidden">
-                <ChinnuVerseLogo variant="mark" size="sm" />
-              </span>
+              <ChinnuVerseLogo variant="navbar" size="sm" />
             </Link>
 
             {/* Center: Desktop Nav */}

@@ -161,30 +161,9 @@ export function TitleDetailHero({
         />
 
         <div className="relative z-10 p-5 sm:p-8 md:p-10">
-          {/* Back & Breadcrumb Navigation */}
-          <div className="mb-6 flex flex-wrap items-center gap-3">
-            <BackButton fallbackHref="/discover" label="Back" />
-            <nav
-              aria-label="Breadcrumb"
-              className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
-            >
-              <Link href="/" className="hover:text-warm-white">
-                Home
-              </Link>
-              <span aria-hidden="true">/</span>
-              <Link
-                href={
-                  details.mediaType === "series"
-                    ? "/discover?type=series"
-                    : "/discover?type=movie"
-                }
-                className="hover:text-warm-white"
-              >
-                {details.mediaType === "series" ? "TV Series" : "Movies"}
-              </Link>
-              <span aria-hidden="true">/</span>
-              <span className="truncate text-warm-white/90">{details.title}</span>
-            </nav>
+          {/* Back Navigation */}
+          <div className="mb-6 flex items-center">
+            <BackButton fallbackHref="/" label="Back" />
           </div>
 
           {/* Split Layout */}
