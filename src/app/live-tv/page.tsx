@@ -17,6 +17,7 @@ interface LiveTvPageProps {
     version?: string;
     category?: string;
     lang?: string;
+    tag?: string;
     q?: string;
   }>;
 }
@@ -26,6 +27,7 @@ export default async function LiveTvPage({ searchParams }: LiveTvPageProps) {
   const version: LiveTvApiVersion = params.version === "v2" ? "v2" : "v1";
   const category = sanitizeLiveTvText(params.category, 64) || "all";
   const lang = sanitizeLiveTvText(params.lang, 48) || "all";
+  const tag = sanitizeLiveTvText(params.tag, 48) || "all";
   const query = sanitizeLiveTvText(params.q, 80);
 
   let initialCatalogue: LiveTvCataloguePayload | null = null;
@@ -48,6 +50,7 @@ export default async function LiveTvPage({ searchParams }: LiveTvPageProps) {
       initialVersion={version}
       initialCategory={category}
       initialLanguage={lang}
+      initialTag={tag}
       initialQuery={query}
       initialCatalogue={initialCatalogue}
       initialError={initialError}

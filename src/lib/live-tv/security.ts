@@ -5,79 +5,6 @@
 
 export const LIVE_TV_API_ORIGIN = "https://livetgtv.lovable.app";
 
-const ALLOWED_EXACT_LIVE_HOSTS = new Set([
-  "livetgtv.lovable.app",
-  "cdn.pishow.tv",
-  "cdn2.in",
-  "guaranteenews.in",
-  "server.zillarbarta.com",
-  "stream1.antenaplay.ro",
-  "www.rtmpcdn.com",
-  "rtmpcdn.com",
-]);
-
-const ALLOWED_LIVE_HOST_SUFFIXES = [
-  ".aiv-cdn.net",
-  ".akamaized.net",
-  ".akamaihd.net",
-  ".jio.com",
-  ".wurl.com",
-  ".cloudfront.net",
-  ".amazonaws.com",
-  ".fastly-edge.com",
-  ".fastly.net",
-  ".redbull.com",
-  ".vgcdn.net",
-  ".intoday.in",
-  ".wiseplayout.com",
-  ".cdn2.in",
-  ".wmncdn.net",
-  ".livebox.co.in",
-  ".tangotv.in",
-  ".smartplaytv.in",
-  ".ottlive.co.in",
-  ".amagi.tv",
-  ".vidgyor.com",
-  ".yuppcdn.net",
-  ".tulix.tv",
-  ".mux.com",
-] as const;
-
-export const LIVE_TV_CSP_CONNECT_SOURCES = [
-  LIVE_TV_API_ORIGIN,
-  "https://*.aiv-cdn.net",
-  "https://*.akamaized.net",
-  "https://*.akamaihd.net",
-  "https://*.jio.com",
-  "https://*.wurl.com",
-  "https://*.cloudfront.net",
-  "https://*.amazonaws.com",
-  "https://*.fastly-edge.com",
-  "https://*.fastly.net",
-  "https://*.redbull.com",
-  "https://*.vgcdn.net",
-  "https://*.intoday.in",
-  "https://*.wiseplayout.com",
-  "https://*.cdn2.in",
-  "https://*.wmncdn.net",
-  "https://*.livebox.co.in",
-  "https://*.tangotv.in",
-  "https://*.smartplaytv.in",
-  "https://*.ottlive.co.in",
-  "https://*.amagi.tv",
-  "https://*.vidgyor.com",
-  "https://*.yuppcdn.net",
-  "https://*.tulix.tv",
-  "https://*.mux.com",
-  "https://cdn.pishow.tv",
-  "https://cdn2.in",
-  "https://guaranteenews.in",
-  "https://server.zillarbarta.com",
-  "https://stream1.antenaplay.ro",
-  "https://www.rtmpcdn.com",
-  "https://rtmpcdn.com",
-] as const;
-
 const PRIVATE_IPV4_PATTERNS = [
   /^127\./,
   /^10\./,
@@ -87,6 +14,9 @@ const PRIVATE_IPV4_PATTERNS = [
   /^172\.(1[6-9]|2\d|3[0-1])\./,
   /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
 ];
+
+const RAW_IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const VALID_PUBLIC_DNS_HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 
 const CHANNEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const HEX_KEY_RE = /^[0-9a-fA-F]{16,64}$/;
@@ -115,6 +45,7 @@ export function sanitizeLiveTvText(input: unknown, maxLen = 240): string {
 export function isPrivateOrDisallowedHost(hostname: string): boolean {
   const host = hostname.toLowerCase().trim();
   if (!host) return true;
+  if (host.startsWith("[") || host.endsWith("]")) return true;
   if (
     host === "localhost" ||
     host === "::1" ||
@@ -123,14 +54,13 @@ export function isPrivateOrDisallowedHost(hostname: string): boolean {
   ) {
     return true;
   }
-  return PRIVATE_IPV4_PATTERNS.some((re) => re.test(host));
+  if (RAW_IPV4_RE.test(host)) return true;
+  if (PRIVATE_IPV4_PATTERNS.some((re) => re.test(host))) return true;
+  return !VALID_PUBLIC_DNS_HOST_RE.test(host);
 }
 
 export function isAllowedLiveTvStreamHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().trim();
-  if (isPrivateOrDisallowedHost(host)) return false;
-  if (ALLOWED_EXACT_LIVE_HOSTS.has(host)) return true;
-  return ALLOWED_LIVE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  return !isPrivateOrDisallowedHost(hostname);
 }
 
 export interface ValidatedLiveTvUrl {
@@ -248,12 +178,14 @@ export function buildLiveTvCatalogQuery(params: {
   version: "v1" | "v2";
   category?: string;
   lang?: string;
+  tag?: string;
   q?: string;
 }): string {
   const sp = new URLSearchParams();
   if (params.version === "v2") sp.set("version", "v2");
   if (params.category && params.category !== "all") sp.set("category", params.category);
   if (params.lang && params.lang !== "all") sp.set("lang", params.lang);
+  if (params.tag && params.tag !== "all") sp.set("tag", params.tag);
   if (params.q && params.q.trim()) sp.set("q", params.q.trim());
   const str = sp.toString();
   return str ? `?${str}` : "";

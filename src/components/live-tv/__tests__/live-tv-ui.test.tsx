@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LiveTvCatalogClient } from "@/components/live-tv/LiveTvCatalogClient";
 import { LiveTvPlayer } from "@/components/live-tv/LiveTvPlayer";
 import { LiveTvWatchShell } from "@/components/live-tv/LiveTvWatchShell";
+import { clearBrowserV1CatalogueCache } from "@/lib/live-tv/catalog-normalizer";
 import type { UseLiveTvPlayerResult } from "@/lib/live-tv/useLiveTvPlayer";
 import type { LiveTvCataloguePayload, LiveTvChannel } from "@/types/live-tv";
 
@@ -33,7 +34,7 @@ const SAMPLE_CHANNELS: LiveTvChannel[] = [
     name: "Red Bull TV",
     category: "Sports",
     language: "English",
-    tags: ["sports"],
+    tags: ["sports", "cricket"],
     logoUrl: "https://cdn.pishow.tv/rb.png",
     version: "v1",
     hasLiveIndicator: true,
@@ -42,9 +43,12 @@ const SAMPLE_CHANNELS: LiveTvChannel[] = [
 
 const SAMPLE_CATALOGUE: LiveTvCataloguePayload = {
   version: "v1",
+  totalCount: 2,
   count: 2,
+  filteredCount: 2,
   categories: ["Movies", "Sports"],
   languages: ["English", "Telugu"],
+  tags: ["movies", "sports", "cricket"],
   channels: SAMPLE_CHANNELS,
 };
 
@@ -99,6 +103,7 @@ function makeMockPlayer(
 
 describe("Live TV UI Components", () => {
   beforeEach(() => {
+    clearBrowserV1CatalogueCache();
     replaceMock.mockReset();
     pushMock.mockReset();
     vi.restoreAllMocks();
@@ -108,7 +113,7 @@ describe("Live TV UI Components", () => {
     cleanup();
   });
 
-  it("filters Live TV catalogue by category/language/search, falls back broken logo images, and recovers V2 outage cleanly", async () => {
+  it("filters Live TV catalogue by category/language/tag/search, upgrades from direct V1 sync, falls back broken logo images, and recovers V2 outage cleanly", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
@@ -121,10 +126,35 @@ describe("Live TV UI Components", () => {
             { status: 502, headers: { "Content-Type": "application/json" } }
           );
         }
-        return new Response(JSON.stringify(SAMPLE_CATALOGUE), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            count: 3,
+            languages: ["English", "Telugu", "Hindi"],
+            categories: ["Movies", "Sports"],
+            channels: [
+              ...SAMPLE_CHANNELS.map((c) => ({
+                id: c.id,
+                name: c.name,
+                category: c.category,
+                language: c.language,
+                tags: c.tags,
+                logo: c.logoUrl,
+              })),
+              {
+                id: "ls-tu08p2",
+                name: "SPORTS LIVE Vs SPORTS LIVE",
+                category: "Sports",
+                language: "Hindi",
+                tags: ["cricket"],
+                logo: "https://cdn.pishow.tv/sl.png",
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
       });
 
     render(
@@ -137,6 +167,9 @@ describe("Live TV UI Components", () => {
       />
     );
 
+    // Direct V1 sync expands 2 -> 3 total channels seamlessly
+    expect(await screen.findByText("SPORTS LIVE Vs SPORTS LIVE")).toBeTruthy();
+    expect(screen.getByTestId("live-tv-total-count").textContent).toContain("3 Channels");
     expect(screen.getByText("Zee Cinemalu")).toBeTruthy();
     expect(screen.getByText("Red Bull TV")).toBeTruthy();
 
@@ -145,13 +178,23 @@ describe("Live TV UI Components", () => {
     fireEvent.error(logoImg);
     expect(screen.queryByAltText("Zee Cinemalu")).toBeNull();
 
-    // Filter by Language chip
+    // Filter by Language chip keeps total=3 distinct from showing=1 matching
     fireEvent.click(screen.getByRole("button", { name: "Telugu" }));
     expect(screen.getByText("Zee Cinemalu")).toBeTruthy();
     expect(screen.queryByText("Red Bull TV")).toBeNull();
+    expect(screen.getByTestId("live-tv-total-count").textContent).toContain("3 Channels");
+    expect(screen.getByTestId("live-tv-showing-count").textContent).toContain(
+      "Showing 1 of 1 matching (3 total)"
+    );
 
-    // Clear back to All and switch to V2 -> displays honest outage card + Switch to V1
+    // Clear back to All, filter by #cricket tag button, then switch to V2
     fireEvent.click(screen.getByRole("button", { name: "All" }));
+    const tagButtons = screen.getAllByRole("button", { name: "#cricket" });
+    fireEvent.click(tagButtons[0]!);
+    expect(screen.getByText("SPORTS LIVE Vs SPORTS LIVE")).toBeTruthy();
+    expect(screen.queryByText("Zee Cinemalu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear tag filter" }));
+
     fireEvent.click(screen.getByRole("button", { name: "V2" }));
 
     expect(

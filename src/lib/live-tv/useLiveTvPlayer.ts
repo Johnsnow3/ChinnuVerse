@@ -4,8 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type HlsType from "hls.js";
 import type shakaType from "shaka-player/dist/shaka-player.compiled";
 import {
+  fetchAndNormalizeDirectV1Catalogue,
+  getBrowserV1KnownChannelIds,
+  getCachedBrowserV1Catalogue,
+  normalizeV1StreamResolution,
+} from "@/lib/live-tv/catalog-normalizer";
+import {
   isDashManifestUrl,
   isHlsManifestUrl,
+  isValidLiveTvChannelId,
+  LIVE_TV_API_ORIGIN,
   validateLiveTvMediaUrl,
 } from "@/lib/live-tv/security";
 import type {
@@ -16,7 +24,8 @@ import type {
 } from "@/types/live-tv";
 
 const ZOOM_STEPS = [1, 1.15, 1.3] as const;
-const MAX_RE_RESOLVE_ATTEMPTS = 1;
+const MAX_TOKEN_RE_RESOLVE_ATTEMPTS = 1;
+const TRANSIENT_BACKOFF_DELAYS_MS = [800, 1800] as const;
 const MIN_DVR_WINDOW_SECONDS = 12;
 
 export interface LiveTvServerChoice {
@@ -139,12 +148,18 @@ export function deduplicateQualityOptions(
 
 function getStageStatusText(stage: LiveTvStage): string {
   switch (stage) {
+    case "listed":
+      return "Preparing channel…";
     case "resolving":
-      return "Connecting to channel…";
+      return "Resolving live stream…";
+    case "resolved":
+      return "Stream resolved…";
     case "connecting":
       return "Connecting to channel…";
     case "loading":
-      return "Loading stream…";
+      return "Loading manifest…";
+    case "manifest_loaded":
+      return "Starting playback…";
     case "buffering":
       return "Buffering…";
     case "reconnecting":
@@ -178,6 +193,7 @@ export function useLiveTvPlayer({
   const healthyTimerRef = useRef<number | null>(null);
   const sessionTokenRef = useRef(0);
   const reResolveCountRef = useRef(0);
+  const transientRetryCountRef = useRef(0);
   const shakaVariantMapRef = useRef<Map<string, shakaType.extern.Track>>(new Map());
   const sourceQueueRef = useRef<
     Array<{ url: string; kind: "dash" | "hls"; serverKey?: string }>
@@ -329,11 +345,30 @@ export function useLiveTvPlayer({
   );
 
   const scheduleReResolve = useCallback(
-    (token: number, fallbackMessage: string) => {
+    (
+      token: number,
+      fallbackMessage: string,
+      reason: "token_expired" | "transient" = "transient"
+    ) => {
       if (token !== sessionTokenRef.current) return;
 
-      if (reResolveCountRef.current < MAX_RE_RESOLVE_ATTEMPTS) {
-        reResolveCountRef.current += 1;
+      if (reason === "token_expired") {
+        if (reResolveCountRef.current < MAX_TOKEN_RE_RESOLVE_ATTEMPTS) {
+          reResolveCountRef.current += 1;
+          setStage("reconnecting");
+          setErrorMessage(null);
+          clearTimers();
+          reconnectTimerRef.current = window.setTimeout(() => {
+            if (token === sessionTokenRef.current) {
+              setReloadNonce((n) => n + 1);
+            }
+          }, TRANSIENT_BACKOFF_DELAYS_MS[0]);
+          return;
+        }
+      } else if (transientRetryCountRef.current < TRANSIENT_BACKOFF_DELAYS_MS.length) {
+        const delayMs =
+          TRANSIENT_BACKOFF_DELAYS_MS[transientRetryCountRef.current] ?? 1800;
+        transientRetryCountRef.current += 1;
         setStage("reconnecting");
         setErrorMessage(null);
         clearTimers();
@@ -341,7 +376,7 @@ export function useLiveTvPlayer({
           if (token === sessionTokenRef.current) {
             setReloadNonce((n) => n + 1);
           }
-        }, 850);
+        }, delayMs);
         return;
       }
 
@@ -391,7 +426,10 @@ export function useLiveTvPlayer({
       await destroyMediaEngine();
       if (token !== sessionTokenRef.current) return;
 
-      const tryNextSourceOrReResolve = async (reasonMsg: string) => {
+      const tryNextSourceOrReResolve = async (
+        reasonMsg: string,
+        retryKind: "token_expired" | "transient" = "transient"
+      ) => {
         if (token !== sessionTokenRef.current) return;
         if (sourceCursorRef.current + 1 < queue.length) {
           sourceCursorRef.current += 1;
@@ -402,7 +440,7 @@ export function useLiveTvPlayer({
           await attachPlaybackSource(token);
           return;
         }
-        scheduleReResolve(token, reasonMsg);
+        scheduleReResolve(token, reasonMsg, retryKind);
       };
 
       // DASH + ClearKey engine (Shaka Player loaded only dynamically on browser)
@@ -448,12 +486,46 @@ export function useLiveTvPlayer({
             }
           };
 
+          const handleShakaErrorDetail = (detail: unknown) => {
+            const d = detail as
+              | { category?: number; code?: number; data?: unknown[] }
+              | undefined;
+            const code = typeof d?.code === "number" ? d.code : 0;
+            const category = typeof d?.category === "number" ? d.category : 0;
+            const httpStatus =
+              Array.isArray(d?.data) && typeof d.data[1] === "number"
+                ? d.data[1]
+                : null;
+
+            // Shaka Category 6 = DRM (ClearKey / EME). Show honest error cleanly without key leakage.
+            if (category === 6) {
+              setStage("error");
+              setIsPlaying(false);
+              setErrorMessage(
+                `ClearKey / DRM playback could not start in this browser (Code ${code}).`
+              );
+              return;
+            }
+
+            if (httpStatus === 401 || httpStatus === 403 || code === 1001 || code === 1002) {
+              void tryNextSourceOrReResolve(
+                `Stream authorization expired or restricted${httpStatus ? ` (HTTP ${httpStatus})` : ` (Code ${code})`}.`,
+                "token_expired"
+              );
+              return;
+            }
+
+            void tryNextSourceOrReResolve(
+              `Live stream interrupted${code ? ` (Code ${code})` : ""}. Try Reload Stream.`,
+              "transient"
+            );
+          };
+
           player.addEventListener("trackschanged", updateShakaQualities);
           player.addEventListener("adaptation", updateShakaQualities);
-          player.addEventListener("error", () => {
-            void tryNextSourceOrReResolve(
-              "Stream interrupted or unavailable. Try Reload Stream."
-            );
+          player.addEventListener("error", (evt) => {
+            const detail = (evt as unknown as { detail?: unknown })?.detail;
+            handleShakaErrorDetail(detail);
           });
 
           await player.attach(video);
@@ -493,11 +565,28 @@ export function useLiveTvPlayer({
           await player.load(streamUrl);
           if (token !== sessionTokenRef.current) return;
 
+          setStage("manifest_loaded");
           updateShakaQualities();
           await attemptVideoPlay(video, token);
-        } catch {
+        } catch (err) {
+          const detail = err as { category?: number; code?: number; data?: unknown[] };
+          const category = typeof detail?.category === "number" ? detail.category : 0;
+          const code = typeof detail?.code === "number" ? detail.code : 0;
+          if (category === 6) {
+            setStage("error");
+            setIsPlaying(false);
+            setErrorMessage(
+              `ClearKey / DRM playback could not initialize in this browser (Code ${code}).`
+            );
+            return;
+          }
+          const httpStatus =
+            Array.isArray(detail?.data) && typeof detail.data[1] === "number"
+              ? detail.data[1]
+              : null;
           await tryNextSourceOrReResolve(
-            "Stream failed to initialize. It may be temporarily offline or geo-restricted."
+            `Stream failed to initialize${code ? ` (Code ${code})` : ""}. It may be offline or geo-restricted.`,
+            httpStatus === 401 || httpStatus === 403 ? "token_expired" : "transient"
           );
         }
         return;
@@ -523,6 +612,7 @@ export function useLiveTvPlayer({
 
           hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
             if (token !== sessionTokenRef.current) return;
+            setStage("manifest_loaded");
             const raw: RawQualityTrack[] = data.levels.map((lvl, idx) => ({
               id: `hls-${idx}`,
               height: lvl.height || undefined,
@@ -554,8 +644,12 @@ export function useLiveTvPlayer({
               return;
             }
 
+            const statusCode = data.response?.code;
+            const isAuthExpired = statusCode === 401 || statusCode === 403;
+
             void tryNextSourceOrReResolve(
-              "Live stream interrupted or timed out. Try Reload Stream."
+              `Live stream interrupted or timed out${statusCode ? ` (HTTP ${statusCode})` : ""}. Try Reload Stream.`,
+              isAuthExpired ? "token_expired" : "transient"
             );
           });
 
@@ -599,6 +693,7 @@ export function useLiveTvPlayer({
       }
       healthyTimerRef.current = window.setTimeout(() => {
         reResolveCountRef.current = 0;
+        transientRetryCountRef.current = 0;
       }, 15_000);
     };
 
@@ -655,9 +750,10 @@ export function useLiveTvPlayer({
     };
   }, [scheduleReResolve, updateSeekableMetrics]);
 
-  // Reset attempt counter & server choice on channel / version switch
+  // Reset attempt counters & server choice on channel / version switch
   useEffect(() => {
     reResolveCountRef.current = 0;
+    transientRetryCountRef.current = 0;
     preferredServerKeyRef.current = null;
     setSelectedServerKey(null);
     setServers([]);
@@ -679,6 +775,52 @@ export function useLiveTvPlayer({
     setQualities([{ id: "auto", label: "Auto" }]);
     setSelectedQualityId("auto");
 
+    const cachedMatch =
+      version === "v1"
+        ? getCachedBrowserV1Catalogue()?.channels.find((c) => c.id === channelId)
+        : undefined;
+    if (cachedMatch) {
+      setResolvedMeta({
+        id: cachedMatch.id,
+        name: cachedMatch.name,
+        category: cachedMatch.category,
+        language: cachedMatch.language,
+        logoUrl: cachedMatch.logoUrl,
+        version: "v1",
+      });
+    }
+
+    const resolveV1DirectBrowser = async (): Promise<LiveTvStreamResolution | null> => {
+      if (version !== "v1" || !isValidLiveTvChannelId(channelId)) return null;
+      try {
+        let knownIds = getBrowserV1KnownChannelIds();
+        if (!knownIds) {
+          const cat = await fetchAndNormalizeDirectV1Catalogue(controller.signal);
+          if (controller.signal.aborted || token !== sessionTokenRef.current) {
+            return null;
+          }
+          knownIds = cat ? new Set(cat.channels.map((c) => c.id)) : null;
+        }
+        if (!knownIds || !knownIds.has(channelId)) {
+          return null;
+        }
+
+        const directRes = await fetch(
+          `${LIVE_TV_API_ORIGIN}/api/public/channels/${encodeURIComponent(channelId)}`,
+          {
+            method: "GET",
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          }
+        );
+        if (!directRes.ok) return null;
+        const raw = await directRes.json().catch(() => null);
+        return normalizeV1StreamResolution(channelId, raw, "browser_direct");
+      } catch {
+        return null;
+      }
+    };
+
     const run = async () => {
       try {
         const res = await fetch(
@@ -690,17 +832,39 @@ export function useLiveTvPlayer({
           }
         );
 
-        const body = (await res.json().catch(() => null)) as
+        let body = (await res.json().catch(() => null)) as
           | (LiveTvStreamResolution & { error?: string })
           | null;
 
         if (token !== sessionTokenRef.current) return;
 
         if (!res.ok || !body) {
+          // If server edge (e.g. non-India PoP) cannot resolve a regional V1 channel ID,
+          // verify against the browser's V1 catalogue and resolve directly via CORS if present.
+          if (version === "v1" && (res.status === 404 || res.status >= 500)) {
+            const direct = await resolveV1DirectBrowser();
+            if (token !== sessionTokenRef.current || controller.signal.aborted) {
+              return;
+            }
+            if (direct) {
+              body = direct;
+            }
+          }
+        }
+
+        if (!body || !("streamKind" in body)) {
+          if (res.status === 502 || res.status === 504 || res.status === 429) {
+            scheduleReResolve(
+              token,
+              "Unable to resolve channel stream right now. Please try Reload Stream.",
+              "transient"
+            );
+            return;
+          }
           setStage(res.status === 404 ? "unavailable" : "error");
           setUnavailableReason(res.status === 404 ? "no_active_server" : undefined);
           setErrorMessage(
-            body?.error ||
+            (body as { error?: string } | null)?.error ||
               (res.status === 404
                 ? "No active server is currently available for this channel."
                 : "Unable to resolve channel stream right now.")
@@ -735,6 +899,8 @@ export function useLiveTvPlayer({
           await destroyMediaEngine();
           return;
         }
+
+        setStage("resolved");
 
         // Build prioritized playback queue in memory
         const queue: Array<{
@@ -789,8 +955,7 @@ export function useLiveTvPlayer({
           err instanceof Error && err.message
             ? err.message
             : "Connection interrupted while loading this channel.";
-        setStage("error");
-        setErrorMessage(msg);
+        scheduleReResolve(token, msg, "transient");
       }
     };
 
@@ -805,6 +970,7 @@ export function useLiveTvPlayer({
     channelId,
     destroyMediaEngine,
     reloadNonce,
+    scheduleReResolve,
     version,
   ]);
 
@@ -942,6 +1108,7 @@ export function useLiveTvPlayer({
 
   const reloadStream = useCallback(() => {
     reResolveCountRef.current = 0;
+    transientRetryCountRef.current = 0;
     setReloadNonce((n) => n + 1);
   }, []);
 

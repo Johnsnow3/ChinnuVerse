@@ -8,16 +8,38 @@ export interface LiveTvChannel {
   tags: string[];
   logoUrl?: string;
   version: LiveTvApiVersion;
-  /** True only when the upstream API explicitly marks or supports a JSON stream endpoint. */
+  /** True only when listed by a provider endpoint supporting resolution attempts; playback readiness is checked just-in-time. */
   hasLiveIndicator: boolean;
+  /** Validated read-only upstream route presence flags (never loaded or linked in player UI). */
+  hasProviderEmbedRef?: boolean;
+  hasProviderWatchRef?: boolean;
+}
+
+export interface LiveTvSyncDiagnostics {
+  source: "server" | "browser" | "cache_fallback";
+  providerCount: number | null;
+  fetchedCount: number;
+  uniqueIdCount: number;
+  duplicateIdCount: number;
+  rejectedCount: number;
+  countMismatch: boolean;
+  prefixCounts: Record<string, number>;
+  lastSyncedAt: string;
+  lastSyncError: string | null;
 }
 
 export interface LiveTvCataloguePayload {
   version: LiveTvApiVersion;
+  /** True total unfiltered channel count from the synced catalogue snapshot. */
+  totalCount: number;
+  /** Backwards-compatible count alias representing filtered channel count when filters apply or totalCount unfiltered. */
   count: number;
+  filteredCount: number;
   categories: string[];
   languages: string[];
+  tags: string[];
   channels: LiveTvChannel[];
+  diagnostics?: LiveTvSyncDiagnostics;
 }
 
 export interface LiveTvDrmConfig {
@@ -46,6 +68,7 @@ export interface LiveTvStreamResolution {
   sources: string[];
   drm: LiveTvDrmConfig | null;
   servers: LiveTvServer[];
+  resolvedVia?: "server" | "browser_direct";
   unavailableReason?:
     | "no_public_stream"
     | "no_active_server"
@@ -88,9 +111,12 @@ export interface LiveTvQualityOption {
 }
 
 export type LiveTvStage =
+  | "listed"
   | "resolving"
+  | "resolved"
   | "connecting"
   | "loading"
+  | "manifest_loaded"
   | "playing"
   | "buffering"
   | "paused"

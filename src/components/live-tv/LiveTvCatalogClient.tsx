@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Activity,
   AlertTriangle,
   ArrowUpDown,
   ChevronDown,
@@ -11,10 +12,16 @@ import {
   Radio,
   RotateCw,
   Search,
+  Tag,
   Tv,
   X,
 } from "lucide-react";
 import { LiveTvChannelLogo } from "@/components/live-tv/LiveTvChannelLogo";
+import {
+  applyLiveTvCatalogFilters,
+  fetchAndNormalizeDirectV1Catalogue,
+  getCachedBrowserV1Catalogue,
+} from "@/lib/live-tv/catalog-normalizer";
 import { buildLiveTvCatalogQuery } from "@/lib/live-tv/security";
 import { cn } from "@/lib/utils";
 import type { LiveTvApiVersion, LiveTvCataloguePayload } from "@/types/live-tv";
@@ -23,6 +30,7 @@ export interface LiveTvCatalogClientProps {
   initialVersion: LiveTvApiVersion;
   initialCategory: string;
   initialLanguage: string;
+  initialTag?: string;
   initialQuery: string;
   initialCatalogue: LiveTvCataloguePayload | null;
   initialError?: string | null;
@@ -34,6 +42,7 @@ export function LiveTvCatalogClient({
   initialVersion,
   initialCategory,
   initialLanguage,
+  initialTag = "all",
   initialQuery,
   initialCatalogue,
   initialError = null,
@@ -41,26 +50,41 @@ export function LiveTvCatalogClient({
   const router = useRouter();
 
   const [version, setVersion] = useState<LiveTvApiVersion>(initialVersion);
-  const [catalogue, setCatalogue] = useState<LiveTvCataloguePayload | null>(
-    initialCatalogue
+  const [catalogue, setCatalogue] = useState<LiveTvCataloguePayload | null>(() => {
+    const cachedBrowser = initialVersion === "v1" ? getCachedBrowserV1Catalogue() : null;
+    if (
+      cachedBrowser &&
+      cachedBrowser.channels.length > (initialCatalogue?.channels.length ?? 0)
+    ) {
+      return cachedBrowser;
+    }
+    return initialCatalogue;
+  });
+  const [loading, setLoading] = useState(
+    !initialCatalogue &&
+      !initialError &&
+      !(initialVersion === "v1" && getCachedBrowserV1Catalogue())
   );
-  const [loading, setLoading] = useState(!initialCatalogue && !initialError);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState(initialCategory || "all");
   const [selectedLanguage, setSelectedLanguage] = useState(initialLanguage || "all");
+  const [selectedTag, setSelectedTag] = useState(initialTag || "all");
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim());
   const [sortOrder, setSortOrder] = useState<"default" | "az" | "za">("default");
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   const abortRef = useRef<AbortController | null>(null);
+  const browserSyncAbortRef = useRef<AbortController | null>(null);
   const isFirstMountRef = useRef(true);
   const lastSyncedQueryRef = useRef(
     buildLiveTvCatalogQuery({
       version: initialVersion,
       category: initialCategory || "all",
       lang: initialLanguage || "all",
+      tag: initialTag || "all",
       q: initialQuery.trim(),
     })
   );
@@ -71,13 +95,21 @@ export function LiveTvCatalogClient({
       version,
       category: selectedCategory,
       lang: selectedLanguage,
+      tag: selectedTag,
       q: debouncedQuery,
     });
     if (qs !== lastSyncedQueryRef.current) {
       lastSyncedQueryRef.current = qs;
       router.replace(`/live-tv${qs}`, { scroll: false });
     }
-  }, [debouncedQuery, router, selectedCategory, selectedLanguage, version]);
+  }, [
+    debouncedQuery,
+    router,
+    selectedCategory,
+    selectedLanguage,
+    selectedTag,
+    version,
+  ]);
 
   // Debounce search query cleanly (280ms)
   useEffect(() => {
@@ -90,7 +122,40 @@ export function LiveTvCatalogClient({
   // Reset pagination when filters change
   useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
-  }, [version, selectedCategory, selectedLanguage, debouncedQuery, sortOrder]);
+  }, [
+    version,
+    selectedCategory,
+    selectedLanguage,
+    selectedTag,
+    debouncedQuery,
+    sortOrder,
+  ]);
+
+  // Reconcile V1 catalogue via public CORS API directly from the user's region
+  // so geo-filtered non-India server edges (e.g. Railway sin1) do not hide channels
+  // that are legitimately available in the user's browser region.
+  const reconcileDirectBrowserV1 = useCallback(async () => {
+    browserSyncAbortRef.current?.abort();
+    const controller = new AbortController();
+    browserSyncAbortRef.current = controller;
+
+    try {
+      const direct = await fetchAndNormalizeDirectV1Catalogue(controller.signal);
+      if (controller.signal.aborted || !direct) return;
+
+      setCatalogue((prev) => {
+        if (prev && prev.version !== "v1") return prev;
+        if (prev && direct.channels.length < prev.channels.length) {
+          return prev;
+        }
+        return direct;
+      });
+      setErrorMessage(null);
+      setLoading(false);
+    } catch {
+      // Keep existing server SSR/API catalogue intact if direct browser fetch fails
+    }
+  }, []);
 
   const fetchVersionCatalogue = useCallback(
     async (targetVersion: LiveTvApiVersion, queryText?: string) => {
@@ -117,6 +182,16 @@ export function LiveTvCatalogClient({
         if (controller.signal.aborted) return;
 
         if (!res.ok || !body || !Array.isArray(body.channels)) {
+          if (targetVersion === "v1") {
+            const direct = await fetchAndNormalizeDirectV1Catalogue(controller.signal).catch(
+              () => null
+            );
+            if (direct && !controller.signal.aborted) {
+              setCatalogue(direct);
+              setErrorMessage(null);
+              return;
+            }
+          }
           setCatalogue(null);
           setErrorMessage(
             body?.error ||
@@ -127,8 +202,17 @@ export function LiveTvCatalogClient({
           return;
         }
 
-        setCatalogue(body);
+        const cachedBrowser = targetVersion === "v1" ? getCachedBrowserV1Catalogue() : null;
+        if (cachedBrowser && cachedBrowser.channels.length > body.channels.length) {
+          setCatalogue(cachedBrowser);
+        } else {
+          setCatalogue(body);
+        }
         setErrorMessage(null);
+
+        if (targetVersion === "v1") {
+          void reconcileDirectBrowserV1();
+        }
       } catch {
         if (!controller.signal.aborted) {
           setCatalogue(null);
@@ -144,25 +228,38 @@ export function LiveTvCatalogClient({
         }
       }
     },
-    []
+    [reconcileDirectBrowserV1]
   );
 
-  // Re-fetch when switching between V1 / V2 or searching in V2
+  // Initial direct V1 reconciliation & version switching
   useEffect(() => {
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
       if (initialCatalogue && initialCatalogue.version === version) {
-        return;
+        if (version === "v1") {
+          void reconcileDirectBrowserV1();
+        }
+        return () => browserSyncAbortRef.current?.abort();
       }
     }
     void fetchVersionCatalogue(version, debouncedQuery);
-    return () => abortRef.current?.abort();
-  }, [debouncedQuery, fetchVersionCatalogue, initialCatalogue, version]);
+    return () => {
+      abortRef.current?.abort();
+      browserSyncAbortRef.current?.abort();
+    };
+  }, [
+    debouncedQuery,
+    fetchVersionCatalogue,
+    initialCatalogue,
+    reconcileDirectBrowserV1,
+    version,
+  ]);
 
   const handleVersionChange = (nextVersion: LiveTvApiVersion) => {
     if (nextVersion === version) return;
     setSelectedCategory("all");
     setSelectedLanguage("all");
+    setSelectedTag("all");
     setVersion(nextVersion);
   };
 
@@ -175,50 +272,31 @@ export function LiveTvCatalogClient({
     [catalogue?.languages]
   );
 
-  const filteredChannels = useMemo(() => {
-    const base = catalogue?.channels ?? [];
-    const catLower = selectedCategory.toLowerCase();
-    const langLower = selectedLanguage.toLowerCase();
-    const qLower = debouncedQuery.toLowerCase();
+  const totalCatalogueCount =
+    catalogue?.totalCount ?? catalogue?.channels.length ?? 0;
 
-    const matched = base.filter((ch) => {
-      if (
-        catLower &&
-        catLower !== "all" &&
-        ch.category.toLowerCase() !== catLower
-      ) {
-        return false;
-      }
-      if (
-        langLower &&
-        langLower !== "all" &&
-        ch.language.toLowerCase() !== langLower
-      ) {
-        return false;
-      }
-      if (
-        qLower &&
-        !ch.name.toLowerCase().includes(qLower) &&
-        !ch.category.toLowerCase().includes(qLower) &&
-        !ch.language.toLowerCase().includes(qLower)
-      ) {
-        return false;
-      }
-      return true;
-    });
+  const filteredChannels = useMemo(() => {
+    if (!catalogue) return [];
+    const result = applyLiveTvCatalogFilters(catalogue, {
+      category: selectedCategory,
+      lang: selectedLanguage,
+      tag: selectedTag,
+      q: debouncedQuery,
+    }).channels;
 
     if (sortOrder === "az") {
-      return [...matched].sort((a, b) => a.name.localeCompare(b.name));
+      return [...result].sort((a, b) => a.name.localeCompare(b.name));
     }
     if (sortOrder === "za") {
-      return [...matched].sort((a, b) => b.name.localeCompare(a.name));
+      return [...result].sort((a, b) => b.name.localeCompare(a.name));
     }
-    return matched;
+    return result;
   }, [
-    catalogue?.channels,
+    catalogue,
     debouncedQuery,
     selectedCategory,
     selectedLanguage,
+    selectedTag,
     sortOrder,
   ]);
 
@@ -228,20 +306,34 @@ export function LiveTvCatalogClient({
   );
   const hasMore = visibleLimit < filteredChannels.length;
 
+  const isFiltered =
+    (selectedCategory && selectedCategory !== "all") ||
+    (selectedLanguage && selectedLanguage !== "all") ||
+    (selectedTag && selectedTag !== "all") ||
+    Boolean(debouncedQuery);
+
   const returnFilterQuery = useMemo(
     () =>
       buildLiveTvCatalogQuery({
         version,
         category: selectedCategory,
         lang: selectedLanguage,
+        tag: selectedTag,
         q: debouncedQuery,
       }),
-    [debouncedQuery, selectedCategory, selectedLanguage, version]
+    [
+      debouncedQuery,
+      selectedCategory,
+      selectedLanguage,
+      selectedTag,
+      version,
+    ]
   );
 
   const resetFilters = () => {
     setSelectedCategory("all");
     setSelectedLanguage("all");
+    setSelectedTag("all");
     setSearchInput("");
     setDebouncedQuery("");
     setSortOrder("default");
@@ -271,33 +363,92 @@ export function LiveTvCatalogClient({
           </div>
         </div>
 
-        {/* Version Switcher V1 | V2 */}
-        <div
-          role="group"
-          aria-label="Live TV API catalogue version"
-          className="inline-flex self-start rounded-full border border-border-strong bg-charcoal p-1 sm:self-auto"
-        >
-          {(["v1", "v2"] as const).map((ver) => {
-            const active = version === ver;
-            return (
-              <button
-                key={ver}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleVersionChange(ver)}
-                className={cn(
-                  "min-h-9 rounded-full px-5 text-xs font-bold tracking-wider uppercase transition cursor-pointer",
-                  active
-                    ? "bg-cinema-red text-white shadow-sm"
-                    : "text-muted hover:text-warm-white"
-                )}
-              >
-                {ver.toUpperCase()}
-              </button>
-            );
-          })}
+        {/* Version Switcher V1 | V2 + Diagnostics Toggle */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {catalogue?.diagnostics && (
+            <button
+              type="button"
+              onClick={() => setShowDiagnostics((v) => !v)}
+              aria-expanded={showDiagnostics}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-strong bg-charcoal px-3.5 text-xs font-medium text-muted transition hover:border-white/25 hover:text-warm-white cursor-pointer"
+            >
+              <Activity className="h-3.5 w-3.5 text-cinema-red" />
+              <span>Sync Info</span>
+            </button>
+          )}
+
+          <div
+            role="group"
+            aria-label="Live TV API catalogue version"
+            className="inline-flex self-start rounded-full border border-border-strong bg-charcoal p-1 sm:self-auto"
+          >
+            {(["v1", "v2"] as const).map((ver) => {
+              const active = version === ver;
+              return (
+                <button
+                  key={ver}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleVersionChange(ver)}
+                  className={cn(
+                    "min-h-9 rounded-full px-5 text-xs font-bold tracking-wider uppercase transition cursor-pointer",
+                    active
+                      ? "bg-cinema-red text-white shadow-sm"
+                      : "text-muted hover:text-warm-white"
+                  )}
+                >
+                  {ver.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
+
+      {/* Collapsible Admin Sync Diagnostics Panel */}
+      {showDiagnostics && catalogue?.diagnostics && (
+        <div
+          data-testid="live-tv-sync-diagnostics"
+          className="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-border bg-charcoal/85 p-4 text-xs sm:grid-cols-4 lg:grid-cols-6"
+        >
+          <div>
+            <p className="text-muted">Source</p>
+            <p className="mt-0.5 font-mono font-semibold text-warm-white uppercase">
+              {catalogue.diagnostics.source}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted">Provider Count</p>
+            <p className="mt-0.5 font-mono font-semibold text-warm-white">
+              {catalogue.diagnostics.providerCount ?? "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted">Fetched / Unique</p>
+            <p className="mt-0.5 font-mono font-semibold text-warm-white">
+              {catalogue.diagnostics.fetchedCount} / {catalogue.diagnostics.uniqueIdCount}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted">Rejected / Dupes</p>
+            <p className="mt-0.5 font-mono font-semibold text-warm-white">
+              {catalogue.diagnostics.rejectedCount} / {catalogue.diagnostics.duplicateIdCount}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted">Last Sync</p>
+            <p className="mt-0.5 font-mono text-[11px] text-warm-white truncate">
+              {new Date(catalogue.diagnostics.lastSyncedAt).toLocaleTimeString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted">Status</p>
+            <p className="mt-0.5 truncate font-semibold text-warm-white">
+              {catalogue.diagnostics.lastSyncError || "Healthy"}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Main Split Layout: Desktop Category Sidebar + Main Catalogue */}
       <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:items-start">
@@ -360,7 +511,7 @@ export function LiveTvCatalogClient({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search live channel..."
+              placeholder="Search live channel, category, language, or tag..."
               aria-label="Search live channels"
               className="h-12 w-full rounded-2xl border border-border-strong bg-charcoal pr-11 pl-11 text-sm text-warm-white placeholder:text-muted/70 focus:border-cinema-red focus:outline-none"
             />
@@ -455,16 +606,47 @@ export function LiveTvCatalogClient({
             </div>
           )}
 
-          {/* Results Count + Sort Row */}
+          {/* Active Tag Filter Pill if applied */}
+          {selectedTag && selectedTag !== "all" && (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cinema-red/40 bg-cinema-red/15 px-3 py-1 text-xs font-semibold text-warm-white">
+                <Tag className="h-3 w-3 text-cinema-red" />
+                Tag: {selectedTag}
+                <button
+                  type="button"
+                  aria-label="Clear tag filter"
+                  onClick={() => setSelectedTag("all")}
+                  className="ml-1 rounded-full p-0.5 hover:bg-white/15 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            </div>
+          )}
+
+          {/* Results Count + Clear Total vs Showing Readout + Sort Row */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="font-display text-base sm:text-lg font-bold text-warm-white">
                 {selectedCategory === "all" ? "All Live Channels" : selectedCategory}
               </h2>
               {!loading && !errorMessage && (
-                <span className="font-mono text-xs text-muted">
-                  {filteredChannels.length.toLocaleString()} Channels
-                </span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
+                  <span data-testid="live-tv-total-count">
+                    {totalCatalogueCount.toLocaleString()} Channels
+                  </span>
+                  {(isFiltered || visibleChannels.length < filteredChannels.length) && (
+                    <span
+                      data-testid="live-tv-showing-count"
+                      className="rounded-full border border-white/10 bg-charcoal px-2.5 py-0.5 text-[11px] text-warm-white/80"
+                    >
+                      Showing {visibleChannels.length.toLocaleString()} of{" "}
+                      {isFiltered
+                        ? `${filteredChannels.length.toLocaleString()} matching (${totalCatalogueCount.toLocaleString()} total)`
+                        : `${totalCatalogueCount.toLocaleString()}`}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
 
@@ -542,7 +724,7 @@ export function LiveTvCatalogClient({
                 No matching live channels
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-muted">
-                Try adjusting your search query, category, or language filter.
+                Try adjusting your search query, category, language, or tag filter.
               </p>
               <button
                 type="button"
@@ -556,34 +738,59 @@ export function LiveTvCatalogClient({
             <>
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
                 {visibleChannels.map((channel) => (
-                  <Link
+                  <div
                     key={channel.id}
-                    href={`/live-tv/${encodeURIComponent(channel.id)}${returnFilterQuery}`}
                     className="group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-all hover:-translate-y-0.5 hover:border-cinema-red/70 hover:bg-charcoal-elevated/90 hover:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
                   >
-                    {channel.hasLiveIndicator && (
-                      <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase shadow">
-                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                        LIVE
-                      </span>
-                    )}
-
-                    <LiveTvChannelLogo name={channel.name} logoUrl={channel.logoUrl} />
-
-                    <div className="mt-3 space-y-1.5">
-                      <h3 className="line-clamp-1 font-display text-sm font-semibold text-warm-white group-hover:text-white">
-                        {channel.name}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                        <span className="inline-flex items-center gap-1 truncate rounded-md border border-white/10 bg-midnight/80 px-2 py-0.5">
-                          {channel.category}
+                    <Link
+                      href={`/live-tv/${encodeURIComponent(channel.id)}${returnFilterQuery}`}
+                      className="flex flex-1 flex-col justify-between"
+                    >
+                      {channel.hasLiveIndicator && (
+                        <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase shadow">
+                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                          LIVE
                         </span>
-                        <span className="truncate text-muted/80">
-                          {channel.language}
-                        </span>
+                      )}
+
+                      <LiveTvChannelLogo
+                        name={channel.name}
+                        logoUrl={channel.logoUrl}
+                      />
+
+                      <div className="mt-3 space-y-1.5">
+                        <h3 className="line-clamp-1 font-display text-sm font-semibold text-warm-white group-hover:text-white">
+                          {channel.name}
+                        </h3>
                       </div>
+                    </Link>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                      <span className="inline-flex items-center gap-1 truncate rounded-md border border-white/10 bg-midnight/80 px-2 py-0.5">
+                        {channel.category}
+                      </span>
+                      <span className="truncate text-muted/80">
+                        {channel.language}
+                      </span>
+                      {channel.tags
+                        .filter(
+                          (t) =>
+                            t.toLowerCase() !== channel.category.toLowerCase() &&
+                            t.toLowerCase() !== channel.language.toLowerCase()
+                        )
+                        .slice(0, 1)
+                        .map((tagItem) => (
+                          <button
+                            key={tagItem}
+                            type="button"
+                            onClick={() => setSelectedTag(tagItem)}
+                            className="truncate rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-warm-white/75 hover:border-cinema-red/60 hover:text-white cursor-pointer"
+                          >
+                            #{tagItem}
+                          </button>
+                        ))}
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
 

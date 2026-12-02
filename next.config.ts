@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { LIVE_TV_CSP_CONNECT_SOURCES } from "./src/lib/live-tv/security";
 
 const CSP_DIRECTIVES = [
   "default-src 'self'",
@@ -8,7 +7,7 @@ const CSP_DIRECTIVES = [
   "img-src 'self' https: data: blob:",
   "font-src 'self' https://fonts.gstatic.com data:",
   "media-src 'self' https: blob: data:",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://proxy.fastdevelopers.in https://*.hakunaymatata.com https://*.aoneroom.com ${LIVE_TV_CSP_CONNECT_SOURCES.join(" ")}`,
+  "connect-src 'self' https: wss://*.supabase.co",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  applyLiveTvCatalogFilters,
+  mergeLiveTvCataloguesById,
+  normalizeV1CatalogueResponse,
+} from "@/lib/live-tv/catalog-normalizer";
+import {
   isValidLiveTvChannelId,
   normalizeLiveTvImageUrl,
   redactLiveTvUrlForLog,
@@ -30,7 +35,7 @@ describe("Live TV Security & SSRF Guards", () => {
     expect(isValidLiveTvChannelId("")).toBe(false);
   });
 
-  it("blocks provider HTML embed/watch URLs, HTTP, private IPs, credentials, and unallowlisted domains", () => {
+  it("blocks provider HTML embed/watch URLs, HTTP, private IPs, raw IP literals, and credentials", () => {
     expect(validateLiveTvMediaUrl("https://livetgtv.lovable.app/embed/413").valid).toBe(
       false
     );
@@ -44,15 +49,17 @@ describe("Live TV Security & SSRF Guards", () => {
       false
     );
     expect(validateLiveTvMediaUrl("https://127.0.0.1/stream.m3u8").valid).toBe(false);
+    expect(validateLiveTvMediaUrl("https://169.254.169.254/latest/meta-data").valid).toBe(
+      false
+    );
+    expect(validateLiveTvMediaUrl("https://[::1]/stream.m3u8").valid).toBe(false);
+    expect(validateLiveTvMediaUrl("https://localhost/stream.m3u8").valid).toBe(false);
     expect(
       validateLiveTvMediaUrl("https://user:pass@otte.cache.aiv-cdn.net/test.mpd").valid
     ).toBe(false);
-    expect(validateLiveTvMediaUrl("https://evil.example.org/stream.m3u8").valid).toBe(
-      false
-    );
   });
 
-  it("allows reviewed Live TV CDNs and resolves relative V2 proxy path under livetgtv origin", () => {
+  it("allows valid public HTTPS sports/TV CDNs including DAI, Tubi, Otteravision, and V2 proxy", () => {
     const v2Proxy = validateLiveTvMediaUrl(
       "/api/public/v2/proxy?token=signed-abc&id=xyz"
     );
@@ -61,15 +68,26 @@ describe("Live TV Security & SSRF Guards", () => {
       "https://livetgtv.lovable.app/api/public/v2/proxy?token=signed-abc&id=xyz"
     );
 
-    const hlsCheck = validateLiveTvMediaUrl(
-      "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8"
-    );
-    expect(hlsCheck.valid).toBe(true);
-
-    const dashCheck = validateLiveTvMediaUrl(
-      "https://otte.cache.aiv-cdn.net/bom-nitro/live/clients/dash/enc/u1/out/v1/stream.mpd"
-    );
-    expect(dashCheck.valid).toBe(true);
+    expect(
+      validateLiveTvMediaUrl(
+        "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8"
+      ).valid
+    ).toBe(true);
+    expect(
+      validateLiveTvMediaUrl(
+        "https://otte.cache.aiv-cdn.net/bom-nitro/live/clients/dash/enc/u1/out/v1/stream.mpd"
+      ).valid
+    ).toBe(true);
+    expect(
+      validateLiveTvMediaUrl(
+        "https://dai.google.com/linear/hls/event/abc/master.m3u8"
+      ).valid
+    ).toBe(true);
+    expect(
+      validateLiveTvMediaUrl(
+        "https://live-manifest.production-public.tubi.io/live/abc/playlist.m3u8"
+      ).valid
+    ).toBe(true);
   });
 
   it("normalizes image URLs and redacts query tokens from log URLs", () => {
@@ -132,8 +150,115 @@ describe("LiveTvService & API Route Handlers", () => {
       q: "Zee",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(teluguMovies.count).toBe(1);
+    expect(teluguMovies.totalCount).toBe(2);
+    expect(teluguMovies.filteredCount).toBe(1);
     expect(teluguMovies.channels[0]?.id).toBe("jo-413");
+  });
+
+  it("preserves identical channel names with different IDs, supports tags, retains cache on failed refresh, and rejects unknown IDs in resolver", async () => {
+    const normalized = normalizeV1CatalogueResponse({
+      count: 4,
+      languages: ["English", "Multi"],
+      categories: ["Live Sports", "Sports"],
+      channels: [
+        {
+          id: "ls-tu08p2",
+          name: "SPORTS LIVE Vs SPORTS LIVE",
+          category: "Live Sports",
+          language: "Multi",
+          tags: ["Cricket", "Live Sports"],
+          logo: null,
+        },
+        {
+          id: "ls-84qyzi",
+          name: "SPORTS LIVE Vs SPORTS LIVE",
+          category: "Live Sports",
+          language: "Multi",
+          tags: ["Golf"],
+          logo: "javascript:alert(1)",
+        },
+        {
+          id: "sl-sony-hd",
+          name: "SET HD",
+          category: "Sports",
+          language: "English",
+          tags: ["HD"],
+        },
+        {
+          id: "sd-WorldPokerTour.us",
+          name: "World Poker Tour",
+          category: "Sports",
+          language: "English",
+          tags: ["Poker"],
+        },
+      ],
+    });
+    expect(normalized?.totalCount).toBe(4);
+    expect(normalized?.channels).toHaveLength(4);
+    expect(normalized?.diagnostics?.uniqueIdCount).toBe(4);
+
+    // Filter by tag works across complete set
+    const cricketOnly = applyLiveTvCatalogFilters(normalized!, { tag: "Cricket" });
+    expect(cricketOnly.totalCount).toBe(4);
+    expect(cricketOnly.filteredCount).toBe(1);
+    expect(cricketOnly.channels[0]?.id).toBe("ls-tu08p2");
+
+    // Merging preserves distinct IDs even with identical names
+    const merged = mergeLiveTvCataloguesById(normalized!, {
+      ...normalized!,
+      channels: [
+        normalized!.channels[0]!,
+        {
+          id: "jo-999",
+          name: "Zee Cinemalu",
+          category: "Movies",
+          language: "Telugu",
+          tags: ["Movies"],
+          version: "v1",
+          hasLiveIndicator: true,
+        },
+      ],
+    });
+    expect(merged.totalCount).toBe(5);
+
+    // Service retains lastKnownGoodV1 if refresh fails & rejects arbitrary IDs absent from synced catalogue
+    let failRefresh = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/public/channels")) {
+        if (failRefresh) {
+          return mockJsonResponse({ error: "Upstream unavailable" }, 502);
+        }
+        return mockJsonResponse({
+          count: 2,
+          languages: ["Multi", "English"],
+          categories: ["Live Sports", "Sports"],
+          channels: [
+            { id: "ls-tu08p2", name: "SPORTS LIVE", category: "Live Sports", language: "Multi" },
+            { id: "sd-RedBullTV.at", name: "Red Bull TV", category: "Sports", language: "English" },
+          ],
+        });
+      }
+      return mockJsonResponse({ id: "ls-tu08p2", sources: ["https://otte.cache.aiv-cdn.net/test.mpd"] });
+    });
+
+    const service = new LiveTvService({ fetchImpl: fetchMock as unknown as typeof fetch });
+    const first = await service.getCatalogue({ version: "v1" });
+    expect(first.totalCount).toBe(2);
+
+    // Simulate cache expiry via private cache clear (retaining lastKnownGoodV1) -> refresh fails
+    (service as unknown as { cache: Map<string, unknown> }).cache.clear();
+    failRefresh = true;
+    const fallback = await service.getCatalogue({ version: "v1" });
+    expect(fallback.totalCount).toBe(2);
+    expect(fallback.diagnostics?.source).toBe("cache_fallback");
+    expect(fallback.diagnostics?.lastSyncError).toBeTruthy();
+
+    // Unregistered ID rejected with 404 NOT_FOUND once catalogue is synced
+    await expect(service.resolveChannel("not-in-catalogue", "v1")).rejects.toMatchObject({
+      statusCode: 404,
+      code: "NOT_FOUND",
+    });
   });
 
   it("never caches resolveChannel and separates DASH+ClearKey, HLS, and no-sources channels", async () => {
@@ -223,7 +348,7 @@ describe("LiveTvService & API Route Handlers", () => {
               key: "s2",
               label: "Server 2",
               type: "hls",
-              playable: "https://evil.example.com/blocked.m3u8",
+              playable: "https://127.0.0.1/blocked.m3u8",
             },
           ],
         });

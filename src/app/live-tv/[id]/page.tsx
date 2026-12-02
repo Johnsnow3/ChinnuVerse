@@ -21,6 +21,7 @@ interface LiveTvChannelPageProps {
     version?: string;
     category?: string;
     lang?: string;
+    tag?: string;
     q?: string;
   }>;
 }
@@ -72,9 +73,16 @@ export default async function LiveTvChannelPage({
   const version: LiveTvApiVersion = sp.version === "v2" ? "v2" : "v1";
   const category = sanitizeLiveTvText(sp.category, 64);
   const lang = sanitizeLiveTvText(sp.lang, 48);
+  const tag = sanitizeLiveTvText(sp.tag, 48);
   const q = sanitizeLiveTvText(sp.q, 80);
 
-  const filterQuery = buildLiveTvCatalogQuery({ version, category, lang, q });
+  const filterQuery = buildLiveTvCatalogQuery({
+    version,
+    category,
+    lang,
+    tag,
+    q,
+  });
   const backHref = `/live-tv${filterQuery}`;
 
   const service = getLiveTvService();

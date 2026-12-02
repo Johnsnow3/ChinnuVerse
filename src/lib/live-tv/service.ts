@@ -3,23 +3,23 @@ import type {
   LiveTvApiVersion,
   LiveTvCataloguePayload,
   LiveTvChannel,
-  LiveTvDrmConfig,
   LiveTvGuidePayload,
   LiveTvGuideProgramme,
   LiveTvServer,
   LiveTvStreamResolution,
+  LiveTvSyncDiagnostics,
 } from "@/types/live-tv";
 import {
-  v1ChannelResolverSchema,
-  v1ChannelsResponseSchema,
+  applyLiveTvCatalogFilters,
+  normalizeV1CatalogueResponse,
+  normalizeV1StreamResolution,
+} from "./catalog-normalizer";
+import {
   v1GuideResponseSchema,
   v2ChannelResolverSchema,
   v2ChannelsResponseSchema,
 } from "./schemas";
 import {
-  isDashManifestUrl,
-  isHlsManifestUrl,
-  isValidClearKeyHex,
   isValidLiveTvChannelId,
   LIVE_TV_API_ORIGIN,
   normalizeLiveTvImageUrl,
@@ -65,6 +65,8 @@ export class LiveTvService {
   private readonly baseUrl: string;
   private readonly cache = new Map<string, CacheEntry<unknown>>();
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  private lastKnownGoodV1: LiveTvCataloguePayload | null = null;
+  private lastSyncErrorV1: string | null = null;
 
   constructor(options: LiveTvServiceOptions = {}) {
     try {
@@ -78,6 +80,16 @@ export class LiveTvService {
 
   clearCache(): void {
     this.cache.clear();
+    this.lastKnownGoodV1 = null;
+    this.lastSyncErrorV1 = null;
+  }
+
+  getDiagnostics(): LiveTvSyncDiagnostics | null {
+    if (!this.lastKnownGoodV1?.diagnostics) return null;
+    return {
+      ...this.lastKnownGoodV1.diagnostics,
+      lastSyncError: this.lastSyncErrorV1 ?? this.lastKnownGoodV1.diagnostics.lastSyncError,
+    };
   }
 
   private getCached<T>(key: string): T | null {
@@ -213,92 +225,94 @@ export class LiveTvService {
     version: LiveTvApiVersion;
     category?: string;
     lang?: string;
+    tag?: string;
     q?: string;
   }): Promise<LiveTvCataloguePayload> {
     const version: LiveTvApiVersion = params.version === "v2" ? "v2" : "v1";
     const category = sanitizeLiveTvText(params.category, 64);
     const lang = sanitizeLiveTvText(params.lang, 64);
+    const tag = sanitizeLiveTvText(params.tag, 48);
     const q = sanitizeLiveTvText(params.q, 80);
 
     if (version === "v2") {
       // Cache full V2 list for 5 min when unfiltered or per normalized query
       const cacheKey = `cat:v2:q=${q.toLowerCase()}`;
-      const cached = this.getCached<LiveTvCataloguePayload>(cacheKey);
-      if (cached) return cached;
+      let baseV2 = this.getCached<LiveTvCataloguePayload>(cacheKey);
 
-      const existing = this.inFlight.get(cacheKey);
-      if (existing) return existing as Promise<LiveTvCataloguePayload>;
+      if (!baseV2) {
+        const existing = this.inFlight.get(cacheKey);
+        if (existing) {
+          baseV2 = await (existing as Promise<LiveTvCataloguePayload>);
+        } else {
+          const work = (async (): Promise<LiveTvCataloguePayload> => {
+            const { data } = await this.fetchUpstreamJson(
+              "/api/public/v2/channels",
+              { q: q || undefined },
+              10_000
+            );
+            const parsed = v2ChannelsResponseSchema.safeParse(data);
+            if (!parsed.success) {
+              throw new LiveTvUpstreamError(
+                "Invalid V2 Live TV channel list schema.",
+                502,
+                "INVALID_RESPONSE"
+              );
+            }
 
-      const work = (async (): Promise<LiveTvCataloguePayload> => {
-        const { data } = await this.fetchUpstreamJson(
-          "/api/public/v2/channels",
-          { q: q || undefined },
-          10_000
-        );
-        const parsed = v2ChannelsResponseSchema.safeParse(data);
-        if (!parsed.success) {
-          throw new LiveTvUpstreamError(
-            "Invalid V2 Live TV channel list schema.",
-            502,
-            "INVALID_RESPONSE"
-          );
-        }
+            const byId = new Map<string, LiveTvChannel>();
+            for (const c of parsed.data.channels) {
+              if (!isValidLiveTvChannelId(c.id)) continue;
+              const id = c.id.trim();
+              if (byId.has(id)) continue;
+              byId.set(id, {
+                id,
+                name: sanitizeLiveTvText(c.name, 140) || "Untitled Channel",
+                category: sanitizeLiveTvText(c.category, 64) || "24/7 Live",
+                language: sanitizeLiveTvText(c.language, 48) || "Multi",
+                tags: [],
+                logoUrl: normalizeLiveTvImageUrl(c.logo),
+                version: "v2",
+                hasLiveIndicator: true,
+              });
+            }
 
-        const channels: LiveTvChannel[] = parsed.data.channels
-          .filter((c) => isValidLiveTvChannelId(c.id))
-          .map((c) => ({
-            id: c.id.trim(),
-            name: sanitizeLiveTvText(c.name, 120) || "Untitled Channel",
-            category: sanitizeLiveTvText(c.category, 64) || "24/7 Live",
-            language: sanitizeLiveTvText(c.language, 48) || "Multi",
-            tags: [],
-            logoUrl: normalizeLiveTvImageUrl(c.logo),
-            version: "v2",
-            hasLiveIndicator: true,
-          }));
+            const channels = Array.from(byId.values());
+            const categories = Array.from(
+              new Set(channels.map((c) => c.category).filter(Boolean))
+            ).sort((a, b) => a.localeCompare(b));
+            const languages = Array.from(
+              new Set(channels.map((c) => c.language).filter(Boolean))
+            ).sort((a, b) => a.localeCompare(b));
 
-        const categories = Array.from(
-          new Set(channels.map((c) => c.category).filter(Boolean))
-        ).sort((a, b) => a.localeCompare(b));
-        const languages = Array.from(
-          new Set(channels.map((c) => c.language).filter(Boolean))
-        ).sort((a, b) => a.localeCompare(b));
+            const payload: LiveTvCataloguePayload = {
+              version: "v2",
+              totalCount: channels.length,
+              count: channels.length,
+              filteredCount: channels.length,
+              categories,
+              languages,
+              tags: [],
+              channels,
+            };
+            this.setCached(cacheKey, payload, CATALOGUE_TTL_MS);
+            return payload;
+          })();
 
-        const catLower = category.toLowerCase();
-        const langLower = lang.toLowerCase();
-        const filtered = channels.filter((ch) => {
-          if (catLower && catLower !== "all" && ch.category.toLowerCase() !== catLower) {
-            return false;
+          this.inFlight.set(cacheKey, work);
+          try {
+            baseV2 = await work;
+          } finally {
+            if (this.inFlight.get(cacheKey) === work) {
+              this.inFlight.delete(cacheKey);
+            }
           }
-          if (langLower && langLower !== "all" && ch.language.toLowerCase() !== langLower) {
-            return false;
-          }
-          return true;
-        });
-
-        const payload: LiveTvCataloguePayload = {
-          version: "v2",
-          count: filtered.length,
-          categories,
-          languages,
-          channels: filtered,
-        };
-        this.setCached(cacheKey, payload, CATALOGUE_TTL_MS);
-        return payload;
-      })();
-
-      this.inFlight.set(cacheKey, work);
-      try {
-        return await work;
-      } finally {
-        if (this.inFlight.get(cacheKey) === work) {
-          this.inFlight.delete(cacheKey);
         }
       }
+
+      return applyLiveTvCatalogFilters(baseV2, { category, lang, tag, q });
     }
 
-    // V1 Catalogue (uses base unfiltered list cached 5 min, then filters locally cleanly
-    // OR passes params cleanly while keeping full API categories/languages lists intact)
+    // V1 Catalogue (5m TTL + last-known-good retention on failed refresh)
     const baseCacheKey = "cat:v1:all";
     let basePayload = this.getCached<LiveTvCataloguePayload>(baseCacheKey);
 
@@ -308,65 +322,56 @@ export class LiveTvService {
         basePayload = await (existing as Promise<LiveTvCataloguePayload>);
       } else {
         const work = (async (): Promise<LiveTvCataloguePayload> => {
-          const { data } = await this.fetchUpstreamJson(
-            "/api/public/channels",
-            undefined,
-            15_000
-          );
-          const parsed = v1ChannelsResponseSchema.safeParse(data);
-          if (!parsed.success) {
-            throw new LiveTvUpstreamError(
-              "Invalid V1 Live TV channel list schema.",
-              502,
-              "INVALID_RESPONSE"
+          try {
+            const { data } = await this.fetchUpstreamJson(
+              "/api/public/channels",
+              undefined,
+              15_000
             );
-          }
+            const normalized = normalizeV1CatalogueResponse(data, "server");
+            if (!normalized) {
+              throw new LiveTvUpstreamError(
+                "Invalid V1 Live TV channel list schema.",
+                502,
+                "INVALID_RESPONSE"
+              );
+            }
 
-          const channels: LiveTvChannel[] = parsed.data.channels
-            .filter((c) => isValidLiveTvChannelId(c.id))
-            .map((c) => {
-              const id = c.id.trim();
+            if (normalized.channels.length === 0 && this.lastKnownGoodV1) {
+              this.lastSyncErrorV1 = "Upstream returned empty channel list; retained last snapshot.";
               return {
-                id,
-                name: sanitizeLiveTvText(c.name, 120) || "Untitled Channel",
-                category: sanitizeLiveTvText(c.category, 64) || "General",
-                language: sanitizeLiveTvText(c.language, 48) || "Multi",
-                tags: (c.tags ?? [])
-                  .map((t) => sanitizeLiveTvText(t, 40))
-                  .filter(Boolean),
-                logoUrl: normalizeLiveTvImageUrl(c.logo),
-                version: "v1",
-                hasLiveIndicator: true,
+                ...this.lastKnownGoodV1,
+                diagnostics: this.lastKnownGoodV1.diagnostics
+                  ? {
+                      ...this.lastKnownGoodV1.diagnostics,
+                      source: "cache_fallback",
+                      lastSyncError: this.lastSyncErrorV1,
+                    }
+                  : undefined,
               };
-            });
+            }
 
-          const categories = (
-            parsed.data.categories.length > 0
-              ? parsed.data.categories
-              : Array.from(new Set(channels.map((c) => c.category)))
-          )
-            .map((x) => sanitizeLiveTvText(x, 64))
-            .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b));
-
-          const languages = (
-            parsed.data.languages.length > 0
-              ? parsed.data.languages
-              : Array.from(new Set(channels.map((c) => c.language)))
-          )
-            .map((x) => sanitizeLiveTvText(x, 48))
-            .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b));
-
-          const full: LiveTvCataloguePayload = {
-            version: "v1",
-            count: parsed.data.count ?? channels.length,
-            categories,
-            languages,
-            channels,
-          };
-          this.setCached(baseCacheKey, full, CATALOGUE_TTL_MS);
-          return full;
+            this.lastKnownGoodV1 = normalized;
+            this.lastSyncErrorV1 = null;
+            this.setCached(baseCacheKey, normalized, CATALOGUE_TTL_MS);
+            return normalized;
+          } catch (err) {
+            if (this.lastKnownGoodV1) {
+              this.lastSyncErrorV1 =
+                err instanceof Error ? err.message : "Live TV catalogue refresh failed.";
+              return {
+                ...this.lastKnownGoodV1,
+                diagnostics: this.lastKnownGoodV1.diagnostics
+                  ? {
+                      ...this.lastKnownGoodV1.diagnostics,
+                      source: "cache_fallback",
+                      lastSyncError: this.lastSyncErrorV1,
+                    }
+                  : undefined,
+              };
+            }
+            throw err;
+          }
         })();
 
         this.inFlight.set(baseCacheKey, work);
@@ -380,35 +385,7 @@ export class LiveTvService {
       }
     }
 
-    const qLower = q.toLowerCase();
-    const catLower = category.toLowerCase();
-    const langLower = lang.toLowerCase();
-
-    const filtered = basePayload.channels.filter((ch) => {
-      if (catLower && catLower !== "all" && ch.category.toLowerCase() !== catLower) {
-        return false;
-      }
-      if (langLower && langLower !== "all" && ch.language.toLowerCase() !== langLower) {
-        return false;
-      }
-      if (
-        qLower &&
-        !ch.name.toLowerCase().includes(qLower) &&
-        !ch.category.toLowerCase().includes(qLower) &&
-        !ch.language.toLowerCase().includes(qLower)
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    return {
-      version: "v1",
-      count: filtered.length,
-      categories: basePayload.categories,
-      languages: basePayload.languages,
-      channels: filtered,
-    };
+    return applyLiveTvCatalogFilters(basePayload, { category, lang, tag, q });
   }
 
   /**
@@ -482,82 +459,32 @@ export class LiveTvService {
       };
     }
 
-    // V1 Resolver
+    // V1 Resolver: verify against synced catalogue if loaded cleanly (prevents bogus arbitrary ID lookups)
+    if (
+      this.lastKnownGoodV1 &&
+      !this.lastKnownGoodV1.channels.some((c) => c.id === id)
+    ) {
+      throw new LiveTvUpstreamError(
+        "Channel is not present in the synced Live TV catalogue.",
+        404,
+        "NOT_FOUND"
+      );
+    }
+
     const { data } = await this.fetchUpstreamJson(
       `/api/public/channels/${encodeURIComponent(id)}`,
       undefined,
       8_000
     );
-    const parsed = v1ChannelResolverSchema.safeParse(data);
-    if (!parsed.success) {
+    const resolved = normalizeV1StreamResolution(id, data, "server");
+    if (!resolved) {
       throw new LiveTvUpstreamError(
         "Invalid V1 channel resolver schema.",
         502,
         "INVALID_RESPONSE"
       );
     }
-
-    const rawSources = parsed.data.sources ?? [];
-    const validSources: string[] = [];
-    for (const src of rawSources) {
-      const check = validateLiveTvMediaUrl(src);
-      if (check.valid && check.url) {
-        validSources.push(check.url.toString());
-      }
-    }
-
-    let drm: LiveTvDrmConfig | null = null;
-    if (
-      parsed.data.drm &&
-      parsed.data.drm.type.toLowerCase() === "clearkey" &&
-      isValidClearKeyHex(parsed.data.drm.keyId) &&
-      isValidClearKeyHex(parsed.data.drm.key)
-    ) {
-      drm = {
-        type: "clearkey",
-        keyId: parsed.data.drm.keyId.trim().toLowerCase(),
-        key: parsed.data.drm.key.trim().toLowerCase(),
-      };
-    }
-
-    if (validSources.length === 0) {
-      return {
-        id,
-        name: sanitizeLiveTvText(parsed.data.name, 120) || id,
-        category: sanitizeLiveTvText(parsed.data.category, 64) || undefined,
-        language: sanitizeLiveTvText(parsed.data.language, 48) || undefined,
-        logoUrl: normalizeLiveTvImageUrl(parsed.data.logo),
-        version: "v1",
-        streamKind: "unavailable",
-        sources: [],
-        drm: null,
-        servers: [],
-        unavailableReason:
-          rawSources.length > 0 ? "unallowlisted_source" : "no_public_stream",
-      };
-    }
-
-    const primaryUrl = validSources[0]!;
-    const streamKind = isDashManifestUrl(primaryUrl)
-      ? "dash"
-      : isHlsManifestUrl(primaryUrl)
-        ? "hls"
-        : drm
-          ? "dash"
-          : "hls";
-
-    return {
-      id,
-      name: sanitizeLiveTvText(parsed.data.name, 120) || id,
-      category: sanitizeLiveTvText(parsed.data.category, 64) || undefined,
-      language: sanitizeLiveTvText(parsed.data.language, 48) || undefined,
-      logoUrl: normalizeLiveTvImageUrl(parsed.data.logo),
-      version: "v1",
-      streamKind,
-      sources: validSources,
-      drm,
-      servers: [],
-    };
+    return resolved;
   }
 
   /**

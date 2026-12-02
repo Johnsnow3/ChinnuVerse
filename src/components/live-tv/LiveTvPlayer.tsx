@@ -43,9 +43,12 @@ export function LiveTvPlayer({
   const hideTimerRef = useRef<number | null>(null);
 
   const isLoadingOverlay =
+    player.stage === "listed" ||
     player.stage === "resolving" ||
+    player.stage === "resolved" ||
     player.stage === "connecting" ||
     player.stage === "loading" ||
+    player.stage === "manifest_loaded" ||
     player.stage === "buffering" ||
     player.stage === "reconnecting";
 

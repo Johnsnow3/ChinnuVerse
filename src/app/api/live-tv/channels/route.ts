@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
   const version = rawVersion === "v2" ? "v2" : "v1";
   const category = sp.get("category") ?? undefined;
   const lang = sp.get("lang") ?? undefined;
+  const tag = sp.get("tag") ?? undefined;
   const q = sp.get("q") ?? undefined;
 
   try {
@@ -26,6 +27,7 @@ export async function GET(request: NextRequest) {
       version,
       category,
       lang,
+      tag,
       q,
     });
     return NextResponse.json(payload, {
