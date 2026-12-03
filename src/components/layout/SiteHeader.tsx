@@ -10,6 +10,7 @@ import {
   Download,
   Film,
   Home,
+  Layers,
   Menu,
   PlaySquare,
   Radio,
@@ -17,7 +18,6 @@ import {
   Send,
   Settings,
   Shield,
-  Sparkles,
   Trophy,
   Tv,
   User,
@@ -40,7 +40,7 @@ const DESKTOP_NAV_LINKS: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
-  { href: "/providers", label: "Streaming", icon: Sparkles },
+  { href: "/providers", label: "OTT", icon: Layers },
   { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
   { href: "/live-tv?category=Live+Sports", label: "Sports", icon: Trophy },
   { href: "/downloads", label: "Downloads", icon: Download },
@@ -51,7 +51,7 @@ const DRAWER_PRIMARY_LINKS: NavItem[] = [
   { href: "/discover?view=trending", label: "Trending", icon: Compass },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
-  { href: "/providers", label: "Streaming Partners", icon: Sparkles },
+  { href: "/providers", label: "OTT", icon: Layers },
   { href: "/live-tv?category=Live+Sports", label: "Live Sport", icon: Trophy },
   { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
 ];
@@ -308,8 +308,8 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/96 md:bg-midnight/92 md:backdrop-blur-md">
-        <div className="mx-auto flex h-14 sm:h-16 max-w-[1400px] items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-4 md:px-8">
+      <header className="sticky top-0 z-40 w-full max-w-full border-b border-border/80 bg-midnight/96 md:bg-midnight/92 md:backdrop-blur-md">
+        <div className="mx-auto flex h-14 sm:h-16 w-full max-w-[1400px] min-w-0 items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-4 md:px-8">
           {/* Left cluster: Hamburger (mobile/tablet) + Brand + Desktop Nav */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 md:gap-6">
             <button
@@ -347,7 +347,7 @@ export function SiteHeader() {
               onSubmit={submitHeaderSearch}
               role="search"
               aria-label="Global title search"
-              className="flex h-9 sm:h-10 min-w-0 flex-1 max-w-[165px] min-[410px]:max-w-[230px] sm:max-w-[290px] xl:max-w-[330px] items-center gap-1 rounded-full border border-border-strong bg-charcoal/95 pl-2.5 pr-1 sm:pl-3.5 transition-colors focus-within:border-cinema-red"
+              className="flex h-9 sm:h-10 min-w-0 flex-1 max-w-[130px] min-[360px]:max-w-[165px] min-[410px]:max-w-[230px] sm:max-w-[290px] xl:max-w-[330px] items-center gap-1 rounded-full border border-border-strong bg-charcoal/95 pl-2.5 pr-1 sm:pl-3.5 transition-colors focus-within:border-cinema-red"
             >
               <input
                 type="search"

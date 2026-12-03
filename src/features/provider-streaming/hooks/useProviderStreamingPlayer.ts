@@ -14,6 +14,13 @@ import {
   saveStreamingProgress,
   updateStreamingPreferences,
 } from "../utils/storage";
+import {
+  isMobileTouchViewport,
+  isPortraitViewport,
+  requestOttLandscapeOrientation,
+  restoreOttOrientationSafely,
+  type OrientationAttemptStatus,
+} from "../utils/orientation";
 
 export type PlayerDialogKind =
   | null
@@ -105,6 +112,17 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
   const initialProgressAppliedRef = useRef(false);
   const hasPlayedOnceRef = useRef(false);
   const autoHideTimerRef = useRef<number | null>(null);
+  const orientationLockedRef = useRef(false);
+  const orientationAttemptedForPlayRef = useRef(false);
+
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false);
+  const [orientationStatus, setOrientationStatus] =
+    useState<OrientationAttemptStatus>("idle");
+  const [viewportSize, setViewportSize] = useState<{
+    width: number;
+    height: number;
+  }>({ width: 0, height: 0 });
 
   const [resolving, setResolving] = useState(true);
   const [resolveError, setResolveError] = useState<string | null>(null);
@@ -151,6 +169,80 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
       typeof document !== "undefined" && Boolean(document.pictureInPictureEnabled)
     );
   }, []);
+
+  const attemptLandscapeLock = useCallback(async () => {
+    if (!isMobileTouchViewport()) {
+      setOrientationStatus("idle");
+      return "idle" as OrientationAttemptStatus;
+    }
+    const status = await requestOttLandscapeOrientation();
+    orientationLockedRef.current = status === "locked";
+    setOrientationStatus(status);
+    return status;
+  }, []);
+
+  const restoreOrientation = useCallback(() => {
+    if (orientationLockedRef.current || isMobileTouchViewport()) {
+      restoreOttOrientationSafely();
+    }
+    orientationLockedRef.current = false;
+    setOrientationStatus("idle");
+  }, []);
+
+  // Landscape-first lifecycle on mobile + orientation/resize tracking + clean exit restoration
+  useEffect(() => {
+    const syncViewport = () => {
+      const mobile = isMobileTouchViewport();
+      const portrait = isPortraitViewport();
+      setIsMobileViewport(mobile);
+      setIsPortrait(portrait);
+      if (typeof window !== "undefined") {
+        setViewportSize({
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
+      }
+      // Trigger clean video layout/buffer check after viewport rotation
+      if (hlsRef.current && videoRef.current) {
+        try {
+          hlsRef.current.nextLoadLevel = hlsRef.current.nextLoadLevel;
+        } catch {
+          // Ignore non-critical HLS hint
+        }
+      }
+    };
+
+    syncViewport();
+    if (isMobileTouchViewport()) {
+      void attemptLandscapeLock();
+    }
+
+    window.addEventListener("resize", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
+    const screenOri =
+      typeof screen !== "undefined" ? screen.orientation : undefined;
+    screenOri?.addEventListener?.("change", syncViewport);
+
+    const onLeave = () => restoreOrientation();
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("beforeunload", onLeave);
+
+    return () => {
+      window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
+      screenOri?.removeEventListener?.("change", syncViewport);
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("beforeunload", onLeave);
+      restoreOrientation();
+    };
+  }, [attemptLandscapeLock, restoreOrientation]);
+
+  // Restore orientation immediately if playback encounters a fatal unplayable error
+  useEffect(() => {
+    if ((resolveError || playbackError) && orientationLockedRef.current) {
+      restoreOrientation();
+    }
+  }, [resolveError, playbackError, restoreOrientation]);
 
   const selectedServer = useMemo(
     () => (selectedServerIdx >= 0 ? servers[selectedServerIdx] ?? null : null),
@@ -381,6 +473,10 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
       setIsPlaying(true);
       setBuffering(false);
       hasPlayedOnceRef.current = true;
+      if (isMobileTouchViewport() && !orientationAttemptedForPlayRef.current) {
+        orientationAttemptedForPlayRef.current = true;
+        void attemptLandscapeLock();
+      }
     };
     const onPause = () => {
       setIsPlaying(false);
@@ -597,14 +693,18 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     };
   }, [persistCurrentProgress]);
 
-  // Fullscreen state sync
+  // Fullscreen state sync + unlock orientation cleanly when exiting fullscreen
   useEffect(() => {
     const onFs = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fsActive = Boolean(document.fullscreenElement);
+      setIsFullscreen(fsActive);
+      if (!fsActive && orientationLockedRef.current) {
+        restoreOrientation();
+      }
     };
     document.addEventListener("fullscreenchange", onFs);
     return () => document.removeEventListener("fullscreenchange", onFs);
-  }, []);
+  }, [restoreOrientation]);
 
   // Controls inactivity timer
   const resetControlsTimer = useCallback(() => {
@@ -737,19 +837,59 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     updateStreamingPreferences({ fitMode: next });
   }, [fitMode]);
 
+  const enterLandscapeFullscreen = useCallback(async () => {
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
+
+    try {
+      if (el && typeof el.requestFullscreen === "function") {
+        await el.requestFullscreen();
+      } else if (el && typeof el.webkitRequestFullscreen === "function") {
+        await el.webkitRequestFullscreen();
+      } else if (video && typeof video.webkitEnterFullscreen === "function") {
+        video.webkitEnterFullscreen();
+      }
+    } catch {
+      // Browser may deny programmatic fullscreen without native entitlement
+    }
+    await attemptLandscapeLock();
+  }, [attemptLandscapeLock]);
+
   const toggleFullscreen = useCallback(async () => {
-    const el = containerRef.current;
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
     if (!el) return;
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
-      } else if (el.requestFullscreen) {
+        if (orientationLockedRef.current) {
+          restoreOrientation();
+        }
+      } else if (typeof el.requestFullscreen === "function") {
         await el.requestFullscreen();
+        if (isMobileTouchViewport()) {
+          await attemptLandscapeLock();
+        }
+      } else if (typeof el.webkitRequestFullscreen === "function") {
+        await el.webkitRequestFullscreen();
+        if (isMobileTouchViewport()) {
+          await attemptLandscapeLock();
+        }
+      } else if (video && typeof video.webkitEnterFullscreen === "function") {
+        video.webkitEnterFullscreen();
       }
     } catch {
       // gracefully ignore browser fullscreen denials
     }
-  }, []);
+  }, [attemptLandscapeLock, restoreOrientation]);
 
   const togglePictureInPicture = useCallback(async () => {
     const v = videoRef.current;
@@ -836,6 +976,12 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     setActiveDialog,
     isFullscreen,
     toggleFullscreen,
+    enterLandscapeFullscreen,
+    isMobileViewport,
+    isPortrait,
+    orientationStatus,
+    viewportSize,
+    restoreOrientation,
     isPipSupported,
     isPipActive,
     togglePictureInPicture,

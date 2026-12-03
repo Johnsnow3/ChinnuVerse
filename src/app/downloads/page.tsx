@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Info, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { LibraryTabsHeader } from "@/components/library/LibraryTabsHeader";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button, buttonVariants } from "@/components/ui/Button";
@@ -50,10 +50,10 @@ export default function DownloadsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
+    <div className="mx-auto max-w-[1400px] space-y-6 sm:space-y-8 px-4 py-7 md:px-8 md:py-10">
       <LibraryTabsHeader
         title="Download History"
-        subtitle="Authorized download requests initiated on this browser or synced account."
+        hideStatusBadge
         action={
           history.length > 0 && (
             <Button
@@ -72,14 +72,6 @@ export default function DownloadsPage() {
           )
         }
       />
-
-      {/* Honest Device Storage Note */}
-      <div className="flex items-start gap-2.5 rounded-xl border border-border bg-charcoal/80 p-4 text-xs leading-relaxed text-muted">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-        <span>
-          Download history stores file metadata and request status only — never signed upstream links or file contents. Recorded entries do not guarantee that a file still resides on your device after browser cleanup or manual deletion.
-        </span>
-      </div>
 
       {!hydrated ? null : history.length === 0 ? (
         <EmptyState

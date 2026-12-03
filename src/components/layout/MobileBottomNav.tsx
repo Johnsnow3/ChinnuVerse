@@ -3,11 +3,11 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Download, Home, Radio, Search, Trophy, User } from "lucide-react";
+import { Download, Home, Layers, Radio, Search, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BottomNavItem {
-  key: "home" | "search" | "sports" | "live-tv" | "downloads" | "profile";
+  key: "home" | "search" | "ott" | "live-tv" | "downloads" | "profile";
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -18,10 +18,10 @@ const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { key: "home", label: "Home", href: "/", icon: Home },
   { key: "search", label: "Search", href: "/search", icon: Search },
   {
-    key: "sports",
-    label: "Sports",
-    href: "/live-tv?category=Live+Sports",
-    icon: Trophy,
+    key: "ott",
+    label: "OTT",
+    href: "/providers",
+    icon: Layers,
   },
   {
     key: "live-tv",
@@ -36,8 +36,7 @@ const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
 
 function MobileBottomNavInner() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const activeCategory = (searchParams.get("category") || "").toLowerCase();
+  useSearchParams();
 
   // Never cover dedicated VOD player or streaming partner player controls
   if (
@@ -53,16 +52,14 @@ function MobileBottomNavInner() {
         return pathname === "/";
       case "search":
         return pathname === "/search";
-      case "sports":
+      case "ott":
         return (
-          pathname === "/live-tv" &&
-          (activeCategory === "live sports" || activeCategory === "sports")
+          pathname === "/providers" ||
+          Boolean(pathname?.startsWith("/providers/"))
         );
       case "live-tv":
         return (
-          (pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"))) &&
-          activeCategory !== "live sports" &&
-          activeCategory !== "sports"
+          pathname === "/live-tv" || Boolean(pathname?.startsWith("/live-tv/"))
         );
       case "downloads":
         return pathname === "/downloads";

@@ -384,7 +384,7 @@ export function StreamingDetailClient({
             <div className="flex items-center gap-3">
               <h2 className="text-lg font-semibold text-white">Synopsis</h2>
               <span className="text-xs font-medium text-muted">
-                {providerId}
+                {displayName}
               </span>
             </div>
             <p className="text-sm leading-relaxed text-warm-white/80">

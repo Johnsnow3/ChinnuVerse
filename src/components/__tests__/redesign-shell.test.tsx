@@ -110,7 +110,7 @@ describe("ChinnuVerse Responsive Redesign Shell & Components", () => {
       const expectedLinks = [
         { name: "Home", href: "/" },
         { name: "Search", href: "/search" },
-        { name: "Sports", href: "/live-tv?category=Live+Sports" },
+        { name: "OTT", href: "/providers" },
         { name: "Live TV", href: "/live-tv" },
         { name: "Downloads", href: "/downloads" },
         { name: "Profile", href: "/profile" },
@@ -127,9 +127,27 @@ describe("ChinnuVerse Responsive Redesign Shell & Components", () => {
       expect(
         screen.getByRole("link", { name: "Search" }).getAttribute("aria-current")
       ).toBeNull();
+      expect(screen.queryByRole("link", { name: "Sports" })).toBeNull();
     });
 
-    it("highlights Sports distinctly from Live TV when Live Sports category is active", () => {
+    it("highlights OTT on /providers and nested provider routes", () => {
+      mockPathname = "/providers";
+
+      render(
+        <TestProviders>
+          <MobileBottomNav />
+        </TestProviders>
+      );
+
+      expect(
+        screen.getByRole("link", { name: "OTT" }).getAttribute("aria-current")
+      ).toBe("page");
+      expect(
+        screen.getByRole("link", { name: "Live TV" }).getAttribute("aria-current")
+      ).toBeNull();
+    });
+
+    it("highlights Live TV on /live-tv including category views", () => {
       mockPathname = "/live-tv";
       mockSearchParams = new URLSearchParams("category=Live+Sports");
 
@@ -140,28 +158,10 @@ describe("ChinnuVerse Responsive Redesign Shell & Components", () => {
       );
 
       expect(
-        screen.getByRole("link", { name: "Sports" }).getAttribute("aria-current")
-      ).toBe("page");
-      expect(
-        screen.getByRole("link", { name: "Live TV" }).getAttribute("aria-current")
-      ).toBeNull();
-    });
-
-    it("highlights Live TV on /live-tv without Sports category", () => {
-      mockPathname = "/live-tv";
-      mockSearchParams = new URLSearchParams();
-
-      render(
-        <TestProviders>
-          <MobileBottomNav />
-        </TestProviders>
-      );
-
-      expect(
         screen.getByRole("link", { name: "Live TV" }).getAttribute("aria-current")
       ).toBe("page");
       expect(
-        screen.getByRole("link", { name: "Sports" }).getAttribute("aria-current")
+        screen.getByRole("link", { name: "OTT" }).getAttribute("aria-current")
       ).toBeNull();
     });
 
@@ -197,6 +197,19 @@ describe("ChinnuVerse Responsive Redesign Shell & Components", () => {
       const dialog = screen.getByRole("dialog", { name: "Mobile navigation" });
       expect(dialog.className).toContain("justify-start");
       expect(document.body.style.overflow).toBe("hidden");
+
+      const drawerOttLinks = Array.from(dialog.querySelectorAll("a")).filter(
+        (a) => a.textContent?.trim() === "OTT"
+      );
+      expect(drawerOttLinks).toHaveLength(1);
+      expect(drawerOttLinks[0]?.getAttribute("href")).toBe("/providers");
+      expect(screen.queryByText(/Streaming Partners/i)).toBeNull();
+
+      const headerOttLinks = screen
+        .getAllByRole("link", { name: /^OTT$/i })
+        .filter((el) => el.getAttribute("href") === "/providers");
+      expect(headerOttLinks.length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryByRole("link", { name: /^Streaming$/i })).toBeNull();
 
       const closeBtn = screen.getByRole("button", {
         name: "Close navigation drawer",

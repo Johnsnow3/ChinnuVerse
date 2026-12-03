@@ -9,7 +9,7 @@ import { BRAND } from "@/lib/env.public";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-4 border-t border-border bg-charcoal/75 sm:mt-8">
+    <footer className="mt-4 w-full max-w-full overflow-x-clip border-t border-border bg-charcoal/75 sm:mt-8">
       <div className="mx-auto max-w-[1400px] px-4 py-8 sm:py-10 md:px-8">
         <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
           {/* Brand & Creator */}
@@ -86,7 +86,7 @@ export function SiteFooter() {
                   href="/providers"
                   className="hover:text-warm-white"
                 >
-                  Streaming Partners
+                  OTT
                 </Link>
               </li>
               <li>

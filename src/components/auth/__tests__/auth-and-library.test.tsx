@@ -8,6 +8,7 @@ import SignInPage from "@/app/auth/sign-in/page";
 import SignUpPage from "@/app/auth/sign-up/page";
 import WatchlistPage from "@/app/watchlist/page";
 import ProfilePage from "@/app/profile/page";
+import DownloadsPage from "@/app/downloads/page";
 
 let mockSearchParams = new URLSearchParams();
 
@@ -116,7 +117,7 @@ describe("M8 Auth & Library Pages", () => {
     expect(screen.getByText("Guest Local Mode")).toBeTruthy();
     unmount();
 
-    render(
+    const { unmount: unmountProfile } = render(
       <ToastProvider>
         <GuestLibraryProvider>
           <ProfilePage />
@@ -125,5 +126,54 @@ describe("M8 Auth & Library Pages", () => {
     );
     expect(screen.getByText("Guest Visitor")).toBeTruthy();
     expect(screen.getByText("Watchlist")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign In" })).toBeTruthy();
+    expect(screen.queryByText(/Cloud Sync Active/i)).toBeNull();
+    expect(screen.queryByText(/Sync Ready/i)).toBeNull();
+    expect(screen.queryByText(/Last sync summary/i)).toBeNull();
+    unmountProfile();
+
+    localStorage.setItem(
+      "chinnuverse_download_history_v1",
+      JSON.stringify([
+        {
+          id: "dl-1",
+          provider: "jsmoviebox",
+          subjectId: "999",
+          detailPath: "inception-999",
+          mediaType: "movie",
+          titleSnapshot: "Inception",
+          qualityLabel: "1080p",
+          format: "mp4",
+          sizeBytes: 104857600,
+          fileName: "Inception-1080p.mp4",
+          status: "completed",
+          startedAt: "2026-12-03T10:00:00Z",
+          completedAt: "2026-12-03T10:01:00Z",
+        },
+      ])
+    );
+
+    render(
+      <ToastProvider>
+        <GuestLibraryProvider>
+          <DownloadsPage />
+        </GuestLibraryProvider>
+      </ToastProvider>
+    );
+    expect(screen.getByText("Download History")).toBeTruthy();
+    expect(screen.getByText("Inception")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open Title/i })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Sign In to Sync Across Devices/i })
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Clear History/i })).toBeTruthy();
+    expect(screen.queryByText(/Cloud Synced/i)).toBeNull();
+    expect(screen.queryByText(/Guest Local Mode/i)).toBeNull();
+    expect(
+      screen.queryByText(/Authorized download requests initiated/i)
+    ).toBeNull();
+    expect(
+      screen.queryByText(/downloaded directly from source media/i)
+    ).toBeNull();
   });
 });

@@ -51,7 +51,14 @@ export function StreamingProviderPageClient({
   initialQuery = "",
 }: StreamingProviderPageClientProps) {
   const [shelves, setShelves] = useState(initialShelves);
-  const [pageError, setPageError] = useState<string | null>(initialError);
+  const [pageError, setPageError] = useState<string | null>(
+    initialError ??
+      (providerStatus &&
+      (!providerStatus.enabled || providerStatus.status === "offline") &&
+      initialShelves.length === 0
+        ? `${displayName} is temporarily unavailable. Please retry.`
+        : null)
+  );
   const [reloading, setReloading] = useState(false);
 
   const [query, setQuery] = useState(initialQuery);
@@ -233,12 +240,6 @@ export function StreamingProviderPageClient({
     }
   };
 
-  const statusLabel = (
-    providerStatus?.status ||
-    providerInfo?.status ||
-    "untested"
-  ).toLowerCase();
-
   return (
     <div className="mx-auto max-w-[1400px] space-y-7 px-4 py-6 sm:py-8 md:px-8">
       {/* Top Bar & Switcher */}
@@ -248,7 +249,7 @@ export function StreamingProviderPageClient({
           className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#16161B] px-3.5 py-1.5 text-xs font-medium text-warm-white hover:border-[#E8C4CC]/60"
         >
           <ChevronLeft className="h-4 w-4" />
-          All Streaming Partners
+          All OTT
         </Link>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -284,23 +285,11 @@ export function StreamingProviderPageClient({
             />
           )}
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-warm-white">
-                {displayName}
-              </h1>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-[10px] font-semibold border",
-                  statusLabel === "operational"
-                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                    : "border-white/15 bg-white/5 text-muted"
-                )}
-              >
-                {statusLabel === "operational" ? "Operational" : "Untested"}
-              </span>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-warm-white">
+              {displayName}
+            </h1>
             <p className="text-xs sm:text-sm text-muted mt-0.5">
-              {tagline} · Provider ID: <span className="font-mono">{providerId}</span>
+              {tagline}
             </p>
           </div>
         </div>

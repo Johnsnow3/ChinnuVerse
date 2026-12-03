@@ -29,10 +29,12 @@ export function LibraryTabsHeader({
   title,
   subtitle,
   action,
+  hideStatusBadge = false,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: React.ReactNode;
+  hideStatusBadge?: boolean;
 }) {
   const pathname = usePathname();
   const { user, syncStatus, syncAndMergeNow } = useGuestLibrary();
@@ -50,37 +52,38 @@ export function LibraryTabsHeader({
               <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
                 {title}
               </h1>
-            {user ? (
-              <Badge
-                variant={
-                  syncStatus === "synced"
-                    ? "success"
-                    : syncStatus === "schema_pending" || syncStatus === "error"
-                    ? "gold"
-                    : "neutral"
-                }
-              >
-                {syncStatus === "syncing" ? (
-                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+              {!hideStatusBadge &&
+                (user ? (
+                  <Badge
+                    variant={
+                      syncStatus === "synced"
+                        ? "success"
+                        : syncStatus === "schema_pending" || syncStatus === "error"
+                        ? "gold"
+                        : "neutral"
+                    }
+                  >
+                    {syncStatus === "syncing" ? (
+                      <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                    ) : (
+                      <Cloud className="mr-1 h-3 w-3" />
+                    )}
+                    {syncStatus === "synced"
+                      ? "Cloud Synced"
+                      : syncStatus === "syncing"
+                      ? "Syncing..."
+                      : syncStatus === "schema_pending"
+                      ? "Local Cache (Schema Pending)"
+                      : "Sync Attention Needed"}
+                  </Badge>
                 ) : (
-                  <Cloud className="mr-1 h-3 w-3" />
-                )}
-                {syncStatus === "synced"
-                  ? "Cloud Synced"
-                  : syncStatus === "syncing"
-                  ? "Syncing..."
-                  : syncStatus === "schema_pending"
-                  ? "Local Cache (Schema Pending)"
-                  : "Sync Attention Needed"}
-              </Badge>
-            ) : (
-              <Badge variant="outline">
-                <CloudOff className="mr-1 h-3 w-3" />
-                Guest Local Mode
-              </Badge>
-            )}
-          </div>
-          <p className="text-sm text-muted">{subtitle}</p>
+                  <Badge variant="outline">
+                    <CloudOff className="mr-1 h-3 w-3" />
+                    Guest Local Mode
+                  </Badge>
+                ))}
+            </div>
+            {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
           </div>
         </div>
 

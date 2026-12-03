@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +22,8 @@ import {
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Smartphone,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { StreamingProviderId } from "../../types";
@@ -48,6 +50,7 @@ interface ProviderPlayerShellProps {
 
 export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
   const router = useRouter();
+  const [hintDismissed, setHintDismissed] = useState(false);
   const backHref = buildProviderTitleHref(
     props.providerId,
     props.titleLink || props.streamLink
@@ -127,46 +130,32 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
       ? Math.min(100, Math.max(0, (player.bufferedEnd / player.duration) * 100))
       : 0;
 
-  const showControls = !player.locked && (player.controlsVisible || !player.isPlaying || Boolean(player.activeDialog));
+  const showControls =
+    !player.locked &&
+    (player.controlsVisible ||
+      !player.isPlaying ||
+      Boolean(player.activeDialog) ||
+      (player.isMobileViewport &&
+        player.isPortrait &&
+        player.orientationStatus !== "locked"));
 
   const activeError = player.resolveError || player.playbackError;
+  const isPortraitFallback =
+    player.isMobileViewport &&
+    player.isPortrait &&
+    player.orientationStatus !== "locked";
 
-  return (
-    <div
-      ref={player.containerRef}
-      data-testid="provider-streaming-player"
-      className="relative flex h-dvh w-full select-none flex-col justify-center overflow-hidden bg-black text-white"
-      onMouseMove={() => {
-        if (!player.locked) {
-          player.setControlsVisible(true);
-          player.resetControlsTimer();
-        }
-      }}
-    >
-      {/* Video Canvas */}
-      <video
-        ref={player.videoRef}
-        playsInline
-        preload="auto"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (player.locked) {
-            player.setControlsVisible((v) => !v);
-            return;
-          }
-          player.setControlsVisible((prev) => {
-            const next = !prev;
-            if (next) player.resetControlsTimer();
-            return next;
-          });
-        }}
-        className={cn(
-          "h-full w-full bg-black transition-all duration-200",
-          player.fitMode === "cover" ? "object-cover" : "object-contain"
-        )}
-      />
+  const handleBackExit = () => {
+    player.restoreOrientation();
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push(backHref);
+    }
+  };
 
-      {/* Optional night contrast dim layer matching Moon toggle in n1.jpg */}
+  const renderVideoStageOverlays = () => (
+    <>
       {player.nightDim && (
         <div
           aria-hidden="true"
@@ -174,8 +163,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
         />
       )}
 
-      {/* Subtle gradient scrims when controls are visible */}
-      {showControls && (
+      {showControls && !isPortraitFallback && (
         <>
           <div
             aria-hidden="true"
@@ -188,12 +176,116 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
         </>
       )}
 
-      {/* Lock overlay: keeps Exit/Back + Unlock accessible cleanly */}
+      {!activeError && (player.resolving || player.buffering) ? (
+        <div className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-black/80 px-5 py-4">
+            <Loader2 className="h-9 w-9 sm:h-10 sm:w-10 animate-spin text-white" />
+            <span className="text-xs font-medium text-white/80">
+              {player.resolving
+                ? `Resolving ${props.displayName} stream...`
+                : "Buffering..."}
+            </span>
+          </div>
+        </div>
+      ) : (
+        showControls &&
+        !activeError && (
+          <div className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center gap-8 sm:gap-16 md:gap-24">
+            <button
+              type="button"
+              aria-label="Rewind 10 seconds"
+              onClick={(e) => {
+                e.stopPropagation();
+                player.seekBy(-10);
+              }}
+              className="pointer-events-auto relative inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white/95 transition hover:bg-white/10 active:scale-95 cursor-pointer"
+            >
+              <RotateCcw className="h-8 w-8 sm:h-10 sm:w-10 stroke-[1.6]" />
+              <span className="absolute mt-1 text-[10px] sm:text-[11px] font-bold">
+                10
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-label={player.isPlaying ? "Pause" : "Play"}
+              onClick={(e) => {
+                e.stopPropagation();
+                player.togglePlay();
+              }}
+              className="pointer-events-auto inline-flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-full text-white transition hover:bg-white/10 active:scale-95 cursor-pointer"
+            >
+              {player.isPlaying ? (
+                <Pause className="h-10 w-10 sm:h-14 sm:w-14 fill-white" />
+              ) : (
+                <Play className="h-10 w-10 sm:h-14 sm:w-14 fill-white" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Forward 10 seconds"
+              onClick={(e) => {
+                e.stopPropagation();
+                player.seekBy(10);
+              }}
+              className="pointer-events-auto relative inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white/95 transition hover:bg-white/10 active:scale-95 cursor-pointer"
+            >
+              <RotateCw className="h-8 w-8 sm:h-10 sm:w-10 stroke-[1.6]" />
+              <span className="absolute mt-1 text-[10px] sm:text-[11px] font-bold">
+                10
+              </span>
+            </button>
+          </div>
+        )
+      )}
+
+      {player.activeCueText && (
+        <div
+          aria-live="off"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 z-25 flex justify-center px-4 sm:px-6 transition-all duration-150",
+            isPortraitFallback
+              ? "bottom-3"
+              : showControls
+                ? "bottom-28 sm:bottom-28"
+                : "bottom-6 sm:bottom-8"
+          )}
+        >
+          <p className="max-w-2xl whitespace-pre-line rounded-lg bg-black/82 px-3 py-1.5 text-center text-xs sm:text-base md:text-lg font-medium leading-snug text-white shadow-lg">
+            {player.activeCueText}
+          </p>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div
+      ref={player.containerRef}
+      data-testid="provider-streaming-player"
+      data-orientation-status={player.orientationStatus}
+      data-layout-mode={isPortraitFallback ? "portrait-fallback" : "landscape"}
+      className={cn(
+        "relative flex w-full select-none flex-col bg-black text-white",
+        isPortraitFallback
+          ? "min-h-dvh justify-between overflow-x-clip pt-[env(safe-area-inset-top)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          : "h-dvh justify-center overflow-hidden"
+      )}
+      onMouseMove={() => {
+        if (!player.locked) {
+          player.setControlsVisible(true);
+          player.resetControlsTimer();
+        }
+      }}
+    >
+      {/* Lock overlay */}
       {player.locked && (
         <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between">
             <Link
               href={backHref}
+              onClick={() => player.restoreOrientation()}
               aria-label="Back to title details"
               className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/80 text-white border border-white/15"
             >
@@ -216,20 +308,21 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
         </div>
       )}
 
-      {/* Top Bar matching n1.jpg */}
+      {/* Top Bar */}
       {showControls && (
-        <header className="absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        <header
+          className={cn(
+            "z-30 flex items-start justify-between gap-3 px-4",
+            isPortraitFallback
+              ? "py-2.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+              : "absolute inset-x-0 top-0 pt-[max(0.85rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+          )}
+        >
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               aria-label="Back"
-              onClick={() => {
-                if (window.history.length > 1) {
-                  router.back();
-                } else {
-                  router.push(backHref);
-                }
-              }}
+              onClick={handleBackExit}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
             >
               <ChevronLeft className="h-6 w-6" />
@@ -292,81 +385,63 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
         </header>
       )}
 
-      {/* Center Transport Controls or Buffering Spinner matching n1.jpg & n6.jpg */}
-      {!activeError && (player.resolving || player.buffering) ? (
-        <div className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2 rounded-2xl bg-black/80 px-5 py-4">
-            <Loader2 className="h-10 w-10 animate-spin text-white" />
-            <span className="text-xs font-medium text-white/80">
-              {player.resolving ? `Resolving ${props.displayName} stream...` : "Buffering..."}
+      {/* Video Stage: responsive 16:9 stage in portrait fallback, full-bleed in landscape/desktop */}
+      <div
+        className={cn(
+          "relative flex w-full items-center justify-center overflow-hidden bg-black",
+          isPortraitFallback ? "my-auto aspect-video max-h-[62dvh] shrink-0" : "h-full flex-1"
+        )}
+      >
+        <video
+          ref={player.videoRef}
+          playsInline
+          preload="auto"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (player.locked) {
+              player.setControlsVisible((v) => !v);
+              return;
+            }
+            player.setControlsVisible((prev) => {
+              const next = !prev;
+              if (next) player.resetControlsTimer();
+              return next;
+            });
+          }}
+          className={cn(
+            "h-full w-full bg-black transition-all duration-200",
+            player.fitMode === "cover" ? "object-cover" : "object-contain"
+          )}
+        />
+        {renderVideoStageOverlays()}
+      </div>
+
+      {/* Concise Landscape Hint & Action when orientation lock is unavailable or rejected in mobile portrait */}
+      {isPortraitFallback && !hintDismissed && !activeError && (
+        <div className="mx-3 mt-2 flex items-center justify-between gap-2.5 rounded-xl border border-white/12 bg-[#141418] px-3 py-2 text-xs text-white/85">
+          <div className="flex min-w-0 items-center gap-2">
+            <Smartphone className="h-4 w-4 shrink-0 rotate-90 text-[#E8C4CC]" />
+            <span className="truncate">
+              Rotate your device for full-screen landscape playback
             </span>
           </div>
-        </div>
-      ) : (
-        showControls &&
-        !activeError && (
-          <div className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center gap-10 sm:gap-16 md:gap-24">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              aria-label="Rewind 10 seconds"
-              onClick={(e) => {
-                e.stopPropagation();
-                player.seekBy(-10);
-              }}
-              className="pointer-events-auto relative inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white/95 transition hover:bg-white/10 active:scale-95 cursor-pointer"
+              onClick={() => void player.enterLandscapeFullscreen()}
+              className="rounded-full bg-[#E8C4CC] px-3 py-1 text-[11px] font-bold text-[#171014] cursor-pointer"
             >
-              <RotateCcw className="h-9 w-9 sm:h-10 sm:w-10 stroke-[1.6]" />
-              <span className="absolute mt-1 text-[10px] sm:text-[11px] font-bold">
-                10
-              </span>
+              Landscape
             </button>
-
             <button
               type="button"
-              aria-label={player.isPlaying ? "Pause" : "Play"}
-              onClick={(e) => {
-                e.stopPropagation();
-                player.togglePlay();
-              }}
-              className="pointer-events-auto inline-flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-full text-white transition hover:bg-white/10 active:scale-95 cursor-pointer"
+              aria-label="Dismiss rotate hint"
+              onClick={() => setHintDismissed(true)}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white cursor-pointer"
             >
-              {player.isPlaying ? (
-                <Pause className="h-11 w-11 sm:h-14 sm:w-14 fill-white" />
-              ) : (
-                <Play className="h-11 w-11 sm:h-14 sm:w-14 fill-white" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              aria-label="Forward 10 seconds"
-              onClick={(e) => {
-                e.stopPropagation();
-                player.seekBy(10);
-              }}
-              className="pointer-events-auto relative inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white/95 transition hover:bg-white/10 active:scale-95 cursor-pointer"
-            >
-              <RotateCw className="h-9 w-9 sm:h-10 sm:w-10 stroke-[1.6]" />
-              <span className="absolute mt-1 text-[10px] sm:text-[11px] font-bold">
-                10
-              </span>
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
-        )
-      )}
-
-      {/* Custom Synchronized Subtitle Cue Overlay matching n1.jpg bottom caption pill */}
-      {player.activeCueText && (
-        <div
-          aria-live="off"
-          className={cn(
-            "pointer-events-none absolute inset-x-0 z-25 flex justify-center px-6 transition-all duration-150",
-            showControls ? "bottom-28 sm:bottom-28" : "bottom-6 sm:bottom-8"
-          )}
-        >
-          <p className="max-w-2xl whitespace-pre-line rounded-lg bg-black/82 px-3.5 py-1.5 text-center text-sm sm:text-base md:text-lg font-medium leading-snug text-white shadow-lg">
-            {player.activeCueText}
-          </p>
         </div>
       )}
 
@@ -393,6 +468,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
               </button>
               <Link
                 href={backHref}
+                onClick={() => player.restoreOrientation()}
                 className="inline-flex h-10 items-center rounded-full border border-white/15 px-4 text-xs font-medium text-white hover:border-[#E8C4CC]"
               >
                 Back to Title
@@ -428,9 +504,16 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
         </div>
       )}
 
-      {/* Bottom Timeline & Controls Row matching n1.jpg */}
+      {/* Bottom Timeline & Controls Row */}
       {showControls && (
-        <footer className="absolute inset-x-0 bottom-0 z-30 space-y-2.5 px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        <footer
+          className={cn(
+            "z-30 space-y-2.5 px-4",
+            isPortraitFallback
+              ? "pt-2.5 pb-1 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+              : "absolute inset-x-0 bottom-0 pb-[max(0.85rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+          )}
+        >
           {/* Seek Timeline Row: 00:05:19 [=====o------] 02:25:13 */}
           <div className="flex items-center gap-3">
             <span className="shrink-0 font-mono text-[11px] sm:text-xs font-medium text-white/90 tabular-nums">

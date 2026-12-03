@@ -24,7 +24,7 @@ export async function generateMetadata(props: {
   if (!providerId) return { title: "Provider Not Found | ChinnuVerse" };
   const entry = getProviderRegistryEntry(providerId);
   return {
-    title: `${entry.displayName} (${providerId}) | ChinnuVerse`,
+    title: `${entry.displayName} — OTT | ChinnuVerse`,
     description: `Browse ${entry.displayName} catalogue and watch on ChinnuVerse.`,
   };
 }

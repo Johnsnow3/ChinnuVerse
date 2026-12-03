@@ -19,9 +19,9 @@ export const dynamic = "force-dynamic";
 const INITIAL_SSR_SHELF_LIMIT = 2;
 
 export const metadata: Metadata = {
-  title: "Streaming Partners · Netflix, Disney+, Prime Video | ChinnuVerse",
+  title: "OTT — Netflix, Disney+, Prime Video | ChinnuVerse",
   description:
-    "Browse Netflix, Disney+, and Prime Video catalogues with a dedicated isolated player on ChinnuVerse.",
+    "Explore Netflix, Disney+, and Prime Video catalogues on ChinnuVerse.",
 };
 
 export default async function StreamingProvidersHubPage() {

@@ -6,10 +6,10 @@ import {
   AlertTriangle,
   ArrowRight,
   Bookmark,
+  Layers,
   Play,
   RefreshCw,
   Search,
-  Sparkles,
   Tv,
   X,
 } from "lucide-react";
@@ -51,34 +51,6 @@ export interface StreamingProviderSectionData {
 interface StreamingProviderHubClientProps {
   directory: ProviderDirectoryItem[];
   initialSections: StreamingProviderSectionData[];
-}
-
-function StatusTruthPill({
-  status,
-}: {
-  status?: string | null;
-}) {
-  const normalized = (status || "untested").toLowerCase();
-  if (normalized === "operational") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        Operational
-      </span>
-    );
-  }
-  if (normalized === "degraded" || normalized === "error") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
-        Degraded
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-muted">
-      Untested
-    </span>
-  );
 }
 
 export function StreamingProviderHubClient({
@@ -214,6 +186,9 @@ export function StreamingProviderHubClient({
   }, [activeProvider, sectionsMap, loadingProvider]);
 
   const reloadProvider = async (providerId: StreamingProviderId) => {
+    const brandName =
+      directory.find((d) => d.providerId === providerId)?.displayName ||
+      "this provider";
     setLoadingProvider(providerId);
     try {
       const catRes = await fetch(
@@ -227,7 +202,7 @@ export function StreamingProviderHubClient({
       };
       if (!catRes.ok || !catJson.success || !catJson.data) {
         throw new Error(
-          catJson.error?.message || `Unable to load ${providerId} catalogue.`
+          catJson.error?.message || `Unable to load ${brandName} catalogue.`
         );
       }
 
@@ -270,7 +245,7 @@ export function StreamingProviderHubClient({
           error:
             err instanceof Error
               ? err.message
-              : `Unable to load ${providerId}.`,
+              : `Unable to load ${brandName}.`,
         },
       }));
     } finally {
@@ -328,14 +303,14 @@ export function StreamingProviderHubClient({
               aria-hidden="true"
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8C4CC]/15 text-[#E8C4CC] border border-[#E8C4CC]/25"
             >
-              <Sparkles className="h-5 w-5" />
+              <Layers className="h-5 w-5" />
             </span>
             <div>
               <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-warm-white">
-                Streaming Partners
+                OTT
               </h1>
               <p className="text-xs sm:text-sm text-muted">
-                Browse Netflix, Disney+, and Prime Video with an isolated native HLS player.
+                Browse Netflix, Disney+, and Prime Video catalogues on ChinnuVerse.
               </p>
             </div>
           </div>
@@ -352,7 +327,6 @@ export function StreamingProviderHubClient({
         <div className="grid gap-3 sm:grid-cols-3">
           {directory.map((prov) => {
             const isSelected = prov.providerId === activeProvider;
-            const statusText = prov.status?.status ?? prov.apiInfo?.status;
             return (
               <div
                 key={prov.providerId}
@@ -401,13 +375,9 @@ export function StreamingProviderHubClient({
                       </p>
                     </div>
                   </button>
-                  <StatusTruthPill status={statusText} />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                  <span className="font-mono text-[11px] text-white/55">
-                    {prov.providerId}
-                  </span>
+                <div className="flex items-center justify-end gap-2 pt-1 text-xs">
                   <Link
                     href={buildProviderHref(prov.providerId)}
                     className="inline-flex items-center gap-1 font-medium text-[#E8C4CC] hover:underline"
@@ -622,7 +592,6 @@ export function StreamingProviderHubClient({
             <h2 className="text-lg sm:text-xl font-bold text-warm-white">
               {activeMeta?.displayName} Catalogue
             </h2>
-            <StatusTruthPill status={activeMeta?.status?.status ?? activeMeta?.apiInfo?.status} />
           </div>
           <Link
             href={buildProviderHref(activeProvider)}

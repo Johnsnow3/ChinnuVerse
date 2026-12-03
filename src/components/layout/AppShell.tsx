@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <GuestLibraryProvider>
         <div
           className={cn(
-            "flex min-h-screen flex-col bg-midnight text-warm-white",
+            "flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-midnight text-warm-white",
             !isWatchPage && !isProviderWatchPage && "cv-pb-bottom-nav"
           )}
         >
@@ -38,8 +38,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <main
             className={
               isWatchPage || isProviderWatchPage
-                ? "min-w-0 flex-1"
-                : "min-w-0 flex-1"
+                ? "min-w-0 w-full flex-1"
+                : "min-w-0 w-full flex-1 overflow-x-clip"
             }
           >
             {children}

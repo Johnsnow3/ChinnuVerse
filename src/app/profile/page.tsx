@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
-  Cloud,
   Film,
   LogOut,
   PlaySquare,
@@ -25,8 +24,6 @@ export default function ProfilePage() {
     user,
     profile,
     isAdmin,
-    syncStatus,
-    lastMergeSummary,
     watchlist,
     watched,
     progressEntries,
@@ -72,18 +69,6 @@ export default function ProfilePage() {
                 </Badge>
               ) : (
                 <Badge variant="outline">Guest Mode</Badge>
-              )}
-              {user && (
-                <Badge variant={syncStatus === "synced" ? "success" : "neutral"}>
-                  <Cloud className="mr-1 h-3 w-3" />
-                  {syncStatus === "synced"
-                    ? "Cloud Sync Active"
-                    : syncStatus === "schema_pending"
-                    ? "Migrations Pending"
-                    : syncStatus === "syncing"
-                    ? "Syncing..."
-                    : "Sync Ready"}
-                </Badge>
               )}
             </div>
             <p className="text-sm text-muted">
@@ -161,15 +146,6 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
-
-      {lastMergeSummary && (
-        <div className="rounded-2xl border border-success/30 bg-success/10 p-4 text-xs text-warm-white">
-          Last sync summary: merged {lastMergeSummary.addedWatchlist} watchlist item(s),{" "}
-          {lastMergeSummary.addedWatched} watched item(s),{" "}
-          {lastMergeSummary.mergedProgress} progress record(s), and{" "}
-          {lastMergeSummary.addedDownloads} download record(s).
-        </div>
-      )}
 
       {hydrated && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

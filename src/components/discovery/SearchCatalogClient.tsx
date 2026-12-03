@@ -209,16 +209,16 @@ export function SearchCatalogClient({
   }, [items, selectedGenre]);
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-8 px-4 py-7 md:px-8 md:py-10">
+    <div className="mx-auto w-full max-w-[1400px] min-w-0 space-y-6 sm:space-y-8 px-4 py-6 sm:py-7 md:px-8 md:py-10">
       {/* Search Header */}
-      <section className="space-y-4">
+      <section className="min-w-0 space-y-4">
         <div className="flex items-start gap-3">
           <span
             aria-hidden="true"
             className="mt-1.5 h-7 w-1.5 shrink-0 rounded-full bg-cinema-red"
           />
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold text-warm-white md:text-4xl">
+          <div className="min-w-0 space-y-1.5">
+            <h1 className="text-2xl sm:text-3xl font-bold text-warm-white md:text-4xl">
               Search Catalog
             </h1>
             <p className="text-sm text-muted">
@@ -228,7 +228,7 @@ export function SearchCatalogClient({
         </div>
 
         {/* Search Box + Live Dropdown */}
-        <div className="relative max-w-3xl">
+        <div className="relative w-full min-w-0 max-w-3xl">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -247,12 +247,12 @@ export function SearchCatalogClient({
                 void runSearch(inputValue, subjectType, 1, false);
               }
             }}
-            className="flex h-13 items-center gap-3 rounded-2xl border border-border-strong bg-charcoal px-4 focus-within:border-cinema-red"
+            className="flex h-12 sm:h-13 w-full min-w-0 max-w-full items-center gap-2 sm:gap-3 overflow-hidden rounded-2xl border border-border-strong bg-charcoal pl-3 pr-1.5 sm:px-4 focus-within:border-cinema-red"
           >
             {loading ? (
-              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cinema-red" />
+              <Loader2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 animate-spin text-cinema-red" />
             ) : (
-              <Search className="h-5 w-5 shrink-0 text-cinema-red" />
+              <Search className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-cinema-red" />
             )}
             <input
               type="search"
@@ -277,9 +277,9 @@ export function SearchCatalogClient({
                   setSuggestionsOpen(false);
                 }
               }}
-              placeholder="Search titles (e.g. Inception, Breaking Bad, Titanic)..."
+              placeholder="Search titles (e.g. Inception, Titanic)..."
               aria-label="Search movies and TV shows"
-              className="h-full flex-1 bg-transparent text-base text-warm-white placeholder:text-muted-2 focus:outline-none"
+              className="h-full min-w-0 w-0 flex-1 bg-transparent text-sm sm:text-base text-warm-white placeholder:text-muted-2 focus:outline-none"
             />
             {inputValue && (
               <button
@@ -290,12 +290,17 @@ export function SearchCatalogClient({
                   setSuggestions([]);
                   setSuggestionsOpen(false);
                 }}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-charcoal-elevated hover:text-warm-white cursor-pointer"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-charcoal-elevated hover:text-warm-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
-            <Button type="submit" variant="primary" size="sm">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              className="shrink-0 min-h-9 px-3.5 sm:px-4"
+            >
               Search
             </Button>
           </form>
@@ -363,10 +368,10 @@ export function SearchCatalogClient({
 
       {/* Initial State when no query */}
       {!activeQuery && !loading && !inputValue.trim() && (
-        <section className="grid gap-6 md:grid-cols-2">
+        <section className="grid min-w-0 gap-5 sm:gap-6 md:grid-cols-2">
           {recentSearches.length > 0 && (
-            <div className="rounded-2xl border border-border bg-charcoal/80 p-6 space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="min-w-0 rounded-2xl border border-border bg-charcoal/80 p-4 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="inline-flex items-center gap-2 text-base font-semibold text-warm-white">
                   <Clock className="h-4 w-4 text-cinema-red" />
                   Recent Searches
@@ -386,7 +391,7 @@ export function SearchCatalogClient({
                     key={term}
                     type="button"
                     onClick={() => setInputValue(term)}
-                    className="rounded-full border border-border bg-midnight px-3.5 py-1.5 text-xs text-warm-white/90 hover:border-cinema-red/60 cursor-pointer"
+                    className="max-w-full truncate rounded-full border border-border bg-midnight px-3.5 py-1.5 text-xs text-warm-white/90 hover:border-cinema-red/60 cursor-pointer"
                   >
                     {term}
                   </button>
@@ -395,7 +400,7 @@ export function SearchCatalogClient({
             </div>
           )}
 
-          <div className="rounded-2xl border border-border bg-charcoal/80 p-6 space-y-4">
+          <div className="min-w-0 rounded-2xl border border-border bg-charcoal/80 p-4 sm:p-6 space-y-4">
             <h2 className="inline-flex items-center gap-2 text-base font-semibold text-warm-white">
               <Sparkles className="h-4 w-4 text-gold" />
               Popular Searches
@@ -409,7 +414,7 @@ export function SearchCatalogClient({
                   key={term}
                   type="button"
                   onClick={() => setInputValue(term)}
-                  className="rounded-full border border-border bg-midnight px-3.5 py-1.5 text-xs text-muted hover:border-gold/50 hover:text-warm-white cursor-pointer"
+                  className="max-w-full truncate rounded-full border border-border bg-midnight px-3.5 py-1.5 text-xs text-muted hover:border-gold/50 hover:text-warm-white cursor-pointer"
                 >
                   {term}
                 </button>
