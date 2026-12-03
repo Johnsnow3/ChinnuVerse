@@ -5,12 +5,13 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import type { MovieCard } from "@/types/media";
 import { useToast } from "@/components/ui/ToastProvider";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   GUEST_PROGRESS_KEY,
   type GuestProgressEntry,
@@ -38,6 +39,18 @@ const WATCHLIST_STORAGE_KEY = "chinnuverse_watchlist_v1";
 const WATCHED_STORAGE_KEY = "chinnuverse_watched_v1";
 const RECENT_SEARCHES_KEY = "chinnuverse_recent_searches_v1";
 const MERGED_SESSION_MARKER_PREFIX = "chinnuverse_merged_uid_";
+
+interface SavedWatchlistContextValue {
+  isSaved: (id: string) => boolean;
+  toggleWatchlist: (item: MovieCard) => void;
+}
+
+const SavedWatchlistContext = createContext<SavedWatchlistContextValue | null>(null);
+
+function hasSupabaseAuthCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.includes("sb-");
+}
 
 interface GuestLibraryContextValue {
   watchlist: MovieCard[];
@@ -295,6 +308,25 @@ export function GuestLibraryProvider({
 
   const syncAndMergeNow = useCallback(
     async (silent = false): Promise<MergeSummaryResult | null> => {
+      if (!userRef.current) {
+        try {
+          const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+          const supabase = createSupabaseBrowserClient();
+          if (supabase) {
+            const { data } = await supabase.auth.getUser();
+            if (data.user) {
+              const nextUser = {
+                id: data.user.id,
+                email: data.user.email ?? null,
+              };
+              userRef.current = nextUser;
+              setUser(nextUser);
+            }
+          }
+        } catch {
+          // Ignore transient auth check error
+        }
+      }
       if (!userRef.current) return null;
       setSyncStatus("syncing");
       try {
@@ -368,12 +400,22 @@ export function GuestLibraryProvider({
     }
   }, [applyCloudSnapshot]);
 
-  // Subscribe to Supabase Auth session & automatically merge guest data once per sign-in
+  const pathname = usePathname();
+  const supabaseInitRef = useRef(false);
+
+  // Lazy-load Supabase browser client ONLY when an auth session cookie exists or user visits /auth/*
+  // so anonymous guests on mobile avoid parsing ~267 KB of auth SDK JS on initial load.
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
+    const isAuthRoute = Boolean(pathname?.startsWith("/auth/"));
+    if (!isAuthRoute && !hasSupabaseAuthCookie()) return;
+    if (supabaseInitRef.current) return;
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!url || !anonKey) return;
 
     let active = true;
+    let unsubscribe: (() => void) | null = null;
 
     const handleSessionUser = async (
       sbUser: { id: string; email?: string | null } | null,
@@ -395,7 +437,6 @@ export function GuestLibraryProvider({
       const mergedMarker = `${MERGED_SESSION_MARKER_PREFIX}${sbUser.id}`;
       const alreadyMerged = sessionStorage.getItem(mergedMarker) === "1";
 
-      // Load profile immediately
       try {
         const pRes = await fetch("/api/profile", { cache: "no-store" });
         if (pRes.ok) {
@@ -427,37 +468,55 @@ export function GuestLibraryProvider({
       }
     };
 
-    void supabase.auth.getUser().then(({ data }) => {
-      void handleSessionUser(data.user ?? null, false);
-    });
+    void import("@/lib/supabase/client").then(({ createSupabaseBrowserClient }) => {
+      if (!active) return;
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) return;
+      supabaseInitRef.current = true;
 
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN") {
-        void handleSessionUser(session?.user ?? null, true);
-      } else if (event === "SIGNED_OUT") {
-        void handleSessionUser(null, false);
-      } else if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
-        void handleSessionUser(session?.user ?? null, false);
-      }
+      void supabase.auth.getUser().then(({ data }) => {
+        void handleSessionUser(data.user ?? null, false);
+      });
+
+      const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_IN") {
+          void handleSessionUser(session?.user ?? null, true);
+        } else if (event === "SIGNED_OUT") {
+          void handleSessionUser(null, false);
+        } else if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+          void handleSessionUser(session?.user ?? null, false);
+        }
+      });
+      unsubscribe = () => sub.subscription.unsubscribe();
     });
 
     return () => {
       active = false;
-      sub.subscription.unsubscribe();
+      unsubscribe?.();
+      supabaseInitRef.current = false;
     };
-  }, [refreshCloudState, syncAndMergeNow]);
+  }, [pathname, refreshCloudState, syncAndMergeNow]);
 
-  const isSaved = useCallback(
-    (id: string) => watchlist.some((item) => item.id === id),
+  const savedIdSet = useMemo(
+    () => new Set(watchlist.map((item) => item.id)),
     [watchlist]
   );
 
+  const isSaved = useCallback(
+    (id: string) => savedIdSet.has(id),
+    [savedIdSet]
+  );
+
+  const watchlistRef = useRef(watchlist);
+  watchlistRef.current = watchlist;
+
   const toggleWatchlist = useCallback(
     (item: MovieCard) => {
-      const exists = watchlist.some((w) => w.id === item.id);
+      const current = watchlistRef.current;
+      const exists = current.some((w) => w.id === item.id);
       const next = exists
-        ? watchlist.filter((w) => w.id !== item.id)
-        : [item, ...watchlist];
+        ? current.filter((w) => w.id !== item.id)
+        : [item, ...current];
       setWatchlist(next);
       persistJson(WATCHLIST_STORAGE_KEY, next);
       toast({
@@ -484,13 +543,14 @@ export function GuestLibraryProvider({
         }
       }
     },
-    [watchlist, persistJson, toast]
+    [persistJson, toast]
   );
 
   const removeFromWatchlist = useCallback(
     (id: string) => {
-      const target = watchlist.find((w) => w.id === id);
-      const next = watchlist.filter((w) => w.id !== id);
+      const current = watchlistRef.current;
+      const target = current.find((w) => w.id === id);
+      const next = current.filter((w) => w.id !== id);
       setWatchlist(next);
       persistJson(WATCHLIST_STORAGE_KEY, next);
       if (userRef.current && target) {
@@ -503,20 +563,29 @@ export function GuestLibraryProvider({
         }).catch(() => {});
       }
     },
-    [watchlist, persistJson]
+    [persistJson]
   );
 
-  const isWatched = useCallback(
-    (id: string) => watched.some((item) => item.id === id),
+  const watchedIdSet = useMemo(
+    () => new Set(watched.map((item) => item.id)),
     [watched]
   );
 
+  const isWatched = useCallback(
+    (id: string) => watchedIdSet.has(id),
+    [watchedIdSet]
+  );
+
+  const watchedRef = useRef(watched);
+  watchedRef.current = watched;
+
   const toggleWatched = useCallback(
     (item: MovieCard) => {
-      const exists = watched.some((w) => w.id === item.id);
+      const current = watchedRef.current;
+      const exists = current.some((w) => w.id === item.id);
       const next = exists
-        ? watched.filter((w) => w.id !== item.id)
-        : [item, ...watched];
+        ? current.filter((w) => w.id !== item.id)
+        : [item, ...current];
       setWatched(next);
       persistJson(WATCHED_STORAGE_KEY, next);
       toast({
@@ -543,13 +612,14 @@ export function GuestLibraryProvider({
         }
       }
     },
-    [watched, persistJson, toast]
+    [persistJson, toast]
   );
 
   const removeFromWatched = useCallback(
     (id: string) => {
-      const target = watched.find((w) => w.id === id);
-      const next = watched.filter((w) => w.id !== id);
+      const current = watchedRef.current;
+      const target = current.find((w) => w.id === id);
+      const next = current.filter((w) => w.id !== id);
       setWatched(next);
       persistJson(WATCHED_STORAGE_KEY, next);
       if (userRef.current && target) {
@@ -562,7 +632,7 @@ export function GuestLibraryProvider({
         }).catch(() => {});
       }
     },
-    [watched, persistJson]
+    [persistJson]
   );
 
   const addRecentSearch = useCallback(
@@ -663,9 +733,14 @@ export function GuestLibraryProvider({
   );
 
   const signOut = useCallback(async () => {
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => {});
+    try {
+      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        await supabase.auth.signOut().catch(() => {});
+      }
+    } catch {
+      // Ignore
     }
     await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => {});
     if (userRef.current?.id) {
@@ -689,40 +764,87 @@ export function GuestLibraryProvider({
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
 
+  const savedWatchlistValue = useMemo<SavedWatchlistContextValue>(
+    () => ({ isSaved, toggleWatchlist }),
+    [isSaved, toggleWatchlist]
+  );
+
+  const contextValue = useMemo<GuestLibraryContextValue>(
+    () => ({
+      watchlist,
+      isSaved,
+      toggleWatchlist,
+      removeFromWatchlist,
+      watched,
+      isWatched,
+      toggleWatched,
+      removeFromWatched,
+      recentSearches,
+      addRecentSearch,
+      clearRecentSearches,
+      progressEntries,
+      preferences,
+      downloadHistory,
+      hydrated,
+      authConfigured,
+      user,
+      profile,
+      isAdmin: profile?.role === "admin",
+      syncStatus,
+      lastMergeSummary,
+      syncAndMergeNow,
+      refreshCloudState,
+      updateProfileSettings,
+      clearLibraryScope,
+      signOut,
+    }),
+    [
+      watchlist,
+      isSaved,
+      toggleWatchlist,
+      removeFromWatchlist,
+      watched,
+      isWatched,
+      toggleWatched,
+      removeFromWatched,
+      recentSearches,
+      addRecentSearch,
+      clearRecentSearches,
+      progressEntries,
+      preferences,
+      downloadHistory,
+      hydrated,
+      authConfigured,
+      user,
+      profile,
+      syncStatus,
+      lastMergeSummary,
+      syncAndMergeNow,
+      refreshCloudState,
+      updateProfileSettings,
+      clearLibraryScope,
+      signOut,
+    ]
+  );
+
   return (
-    <GuestLibraryContext.Provider
-      value={{
-        watchlist,
-        isSaved,
-        toggleWatchlist,
-        removeFromWatchlist,
-        watched,
-        isWatched,
-        toggleWatched,
-        removeFromWatched,
-        recentSearches,
-        addRecentSearch,
-        clearRecentSearches,
-        progressEntries,
-        preferences,
-        downloadHistory,
-        hydrated,
-        authConfigured,
-        user,
-        profile,
-        isAdmin: profile?.role === "admin",
-        syncStatus,
-        lastMergeSummary,
-        syncAndMergeNow,
-        refreshCloudState,
-        updateProfileSettings,
-        clearLibraryScope,
-        signOut,
-      }}
-    >
-      {children}
+    <GuestLibraryContext.Provider value={contextValue}>
+      <SavedWatchlistContext.Provider value={savedWatchlistValue}>
+        {children}
+      </SavedWatchlistContext.Provider>
     </GuestLibraryContext.Provider>
   );
+}
+
+export function useSavedWatchlist(): SavedWatchlistContextValue {
+  const ctx = useContext(SavedWatchlistContext);
+  if (!ctx) {
+    return {
+      isSaved: () => false,
+      toggleWatchlist: () => {},
+    };
+  }
+  return ctx;
 }
 
 export function useGuestLibrary(): GuestLibraryContextValue {

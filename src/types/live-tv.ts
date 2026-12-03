@@ -40,6 +40,8 @@ export interface LiveTvCataloguePayload {
   tags: string[];
   channels: LiveTvChannel[];
   diagnostics?: LiveTvSyncDiagnostics;
+  /** True when SSR sent only the first visible page slice and full index hydrates on client. */
+  isPartial?: boolean;
 }
 
 export interface LiveTvDrmConfig {

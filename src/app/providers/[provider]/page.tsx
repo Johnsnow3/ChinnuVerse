@@ -58,11 +58,16 @@ export default async function StreamingProviderPage(props: {
     shelf: { title: string; filter: string };
     items: Awaited<ReturnType<typeof getStreamingProviderPosts>>;
     error?: string | null;
+    deferred?: boolean;
   }> = [];
 
   if (catRes.status === "fulfilled") {
-    initialShelves = await Promise.all(
-      catRes.value.map(async (shelf) => {
+    const INITIAL_SSR_SHELF_LIMIT = 2;
+    const eagerCatalog = catRes.value.slice(0, INITIAL_SSR_SHELF_LIMIT);
+    const deferredCatalog = catRes.value.slice(INITIAL_SSR_SHELF_LIMIT);
+
+    const eagerShelves = await Promise.all(
+      eagerCatalog.map(async (shelf) => {
         try {
           const items = await getStreamingProviderPosts({
             provider: providerId,
@@ -80,6 +85,14 @@ export default async function StreamingProviderPage(props: {
         }
       })
     );
+
+    const deferredShelves = deferredCatalog.map((shelf) => ({
+      shelf,
+      items: [],
+      deferred: true,
+    }));
+
+    initialShelves = [...eagerShelves, ...deferredShelves];
   } else {
     initialError =
       catRes.reason instanceof Error

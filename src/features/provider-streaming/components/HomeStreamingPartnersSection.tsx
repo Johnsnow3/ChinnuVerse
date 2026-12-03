@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight, Tv } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DeferredMountSection } from "@/components/ui/DeferredMountSection";
 import type {
   StreamingCatalogShelf,
   StreamingPostItem,
@@ -98,42 +99,44 @@ export function HomeStreamingPartnersSection({
         ))}
       </div>
 
-      {/* Distinct Primary Shelf per Available Provider */}
-      <div className="space-y-7">
-        {providers.map((p) => {
-          if (p.firstShelf && p.firstShelf.items.length > 0) {
-            return (
-              <StreamingShelfRow
-                key={`${p.providerId}:${p.firstShelf.shelf.filter}`}
-                providerId={p.providerId}
-                title={`${p.firstShelf.shelf.title} · ${p.displayName}`}
-                filter={p.firstShelf.shelf.filter}
-                items={p.firstShelf.items}
-                cardAspect={p.cardAspect}
-              />
-            );
-          }
-          if (p.error) {
-            return (
-              <div
-                key={`${p.providerId}:err`}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/70 p-4 text-xs text-muted"
-              >
-                <span>
-                  {p.displayName} shelf unavailable right now ({p.error})
-                </span>
-                <Link
-                  href={buildProviderHref(p.providerId)}
-                  className="font-medium text-[#E8C4CC] hover:underline shrink-0"
+      {/* Distinct Primary Shelf per Available Provider (deferred below-the-fold mount on mobile) */}
+      <DeferredMountSection fallbackHeightClass="min-h-[260px]">
+        <div className="space-y-7">
+          {providers.map((p) => {
+            if (p.firstShelf && p.firstShelf.items.length > 0) {
+              return (
+                <StreamingShelfRow
+                  key={`${p.providerId}:${p.firstShelf.shelf.filter}`}
+                  providerId={p.providerId}
+                  title={`${p.firstShelf.shelf.title} · ${p.displayName}`}
+                  filter={p.firstShelf.shelf.filter}
+                  items={p.firstShelf.items.slice(0, 12)}
+                  cardAspect={p.cardAspect}
+                />
+              );
+            }
+            if (p.error) {
+              return (
+                <div
+                  key={`${p.providerId}:err`}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/70 p-4 text-xs text-muted"
                 >
-                  Open {p.displayName} →
-                </Link>
-              </div>
-            );
-          }
-          return null;
-        })}
-      </div>
+                  <span>
+                    {p.displayName} shelf unavailable right now ({p.error})
+                  </span>
+                  <Link
+                    href={buildProviderHref(p.providerId)}
+                    className="font-medium text-[#E8C4CC] hover:underline shrink-0"
+                  >
+                    Open {p.displayName} →
+                  </Link>
+                </div>
+              );
+            }
+            return null;
+          })}
+        </div>
+      </DeferredMountSection>
     </section>
   );
 }

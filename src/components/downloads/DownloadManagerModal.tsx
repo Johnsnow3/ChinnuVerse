@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowDown,
@@ -565,12 +564,7 @@ export function DownloadManagerModal({
               </div>
             </div>
           ) : phase === "preparing" ? (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-4 rounded-2xl border border-cinema-red/30 bg-midnight p-5"
-            >
+            <div className="space-y-4 rounded-2xl border border-cinema-red/30 bg-midnight p-5 transition-opacity duration-200">
               <div className="flex items-center gap-4">
                 <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-cinema-red/40 bg-cinema-red/10">
                   <Loader2 className="h-6 w-6 animate-spin text-cinema-red" />
@@ -598,14 +592,9 @@ export function DownloadManagerModal({
                 <span>2. Starting</span>
                 <span>3. Saving</span>
               </div>
-            </motion.div>
+            </div>
           ) : phase === "downloading" ? (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-4 rounded-2xl border border-cinema-red/35 bg-midnight p-5"
-            >
+            <div className="space-y-4 rounded-2xl border border-cinema-red/35 bg-midnight p-5 transition-opacity duration-200">
               <div className="flex items-center gap-4">
                 <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
                   <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
@@ -676,26 +665,14 @@ export function DownloadManagerModal({
                   Cancel Download
                 </Button>
               </div>
-            </motion.div>
+            </div>
           ) : phase === "handed_off" ? (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-4 rounded-2xl border border-gold/35 bg-midnight p-5"
-            >
+            <div className="space-y-4 rounded-2xl border border-gold/35 bg-midnight p-5 transition-opacity duration-200">
               <div className="flex items-center gap-4">
                 <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-cinema-red/40 bg-gradient-to-br from-cinema-red/20 to-gold/15 text-cinema-red">
-                  <motion.div
-                    animate={{ y: [-2, 3, -2] }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: 1.6,
-                      ease: "easeInOut",
-                    }}
-                  >
+                  <div className="motion-safe:animate-bounce">
                     <ArrowDown className="h-6 w-6" />
-                  </motion.div>
+                  </div>
                   <span
                     aria-hidden="true"
                     className="motion-safe:animate-ping absolute inset-0 rounded-full border border-cinema-red/30"
@@ -754,14 +731,9 @@ export function DownloadManagerModal({
                   </Button>
                 </div>
               </div>
-            </motion.div>
+            </div>
           ) : phase === "completed" ? (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-4 rounded-2xl border border-success/40 bg-midnight p-5 text-center"
-            >
+            <div className="space-y-4 rounded-2xl border border-success/40 bg-midnight p-5 text-center transition-opacity duration-200">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-success/40 bg-success/15 text-success shadow-[0_0_24px_rgba(94,190,134,0.25)]">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
@@ -788,7 +760,7 @@ export function DownloadManagerModal({
                   Done
                 </Button>
               </div>
-            </motion.div>
+            </div>
           ) : (
             <div className="space-y-3 rounded-2xl border border-error/40 bg-midnight p-5 text-center">
               <AlertTriangle className="mx-auto h-6 w-6 text-error" />

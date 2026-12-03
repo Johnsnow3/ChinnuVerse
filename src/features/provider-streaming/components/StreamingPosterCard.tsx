@@ -14,7 +14,7 @@ export interface StreamingPosterCardProps {
   className?: string;
 }
 
-export function StreamingPosterCard({
+export const StreamingPosterCard = React.memo(function StreamingPosterCard({
   providerId,
   item,
   defaultAspect = "poster",
@@ -40,7 +40,7 @@ export function StreamingPosterCard({
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-xl border border-white/10 bg-[#141418] transition-transform duration-200 group-hover:scale-[1.02] group-hover:border-white/25",
+          "relative overflow-hidden rounded-xl border border-white/10 bg-[#141418] transition-[transform,border-color] duration-200 md:group-hover:scale-[1.02] group-hover:border-white/25",
           isLandscape ? "aspect-video" : "aspect-[2/3]"
         )}
       >
@@ -50,8 +50,9 @@ export function StreamingPosterCard({
             src={item.image}
             alt={item.title}
             loading="lazy"
+            decoding="async"
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover object-center transition-opacity duration-300"
+            className="h-full w-full object-cover object-center"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#16161B] p-3 text-center">
@@ -79,4 +80,4 @@ export function StreamingPosterCard({
       </p>
     </Link>
   );
-}
+});

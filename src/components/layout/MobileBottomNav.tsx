@@ -79,7 +79,7 @@ function MobileBottomNavInner() {
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/90 bg-midnight/95 backdrop-blur-lg md:hidden pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/90 bg-midnight/98 md:hidden pb-[env(safe-area-inset-bottom)]"
     >
       <div className="mx-auto grid h-[66px] max-w-lg grid-cols-6 items-center px-1">
         {BOTTOM_NAV_ITEMS.map((item) => {

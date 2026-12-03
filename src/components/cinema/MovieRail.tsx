@@ -56,7 +56,7 @@ export function MovieRail({
   return (
     <section
       aria-label={title}
-      className={cn("space-y-4", className)}
+      className={cn("cv-rail-contain space-y-4", className)}
     >
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-start gap-2.5 sm:items-center">

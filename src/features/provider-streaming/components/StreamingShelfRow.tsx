@@ -39,7 +39,7 @@ export function StreamingShelfRow({
   return (
     <section
       aria-label={title}
-      className="space-y-3"
+      className="cv-rail-contain space-y-3"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base sm:text-lg md:text-xl font-semibold tracking-tight text-warm-white truncate">

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { getTitleDetailHref } from "@/components/cinema/PosterCard";
-import { useGuestLibrary } from "@/components/providers/GuestLibraryProvider";
+import { useSavedWatchlist } from "@/components/providers/GuestLibraryProvider";
 import { cn, formatRuntimeFromSeconds } from "@/lib/utils";
 import type { MovieCard } from "@/types/media";
 
@@ -22,11 +22,13 @@ type HeroSlideItem = MovieCard & { trailerUrl?: string };
 const HERO_AUTO_ROTATE_MS = 6500;
 
 export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
-  const { isSaved, toggleWatchlist } = useGuestLibrary();
+  const { isSaved, toggleWatchlist } = useSavedWatchlist();
   const slides = items.slice(0, 6);
   const [index, setIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isInView, setIsInView] = useState(true);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
 
   const count = slides.length;
@@ -43,20 +45,35 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
     setIndex((i) => (i - 1 + count) % count);
   }, [count]);
 
-  // Accessible auto-rotation: pauses on hover/focus/modal and honors prefers-reduced-motion
   useEffect(() => {
-    if (count <= 1 || isPaused || trailerOpen) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setIsInView(entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  // Accessible auto-rotation: pauses on hover/focus/modal/hidden/offscreen and honors prefers-reduced-motion
+  useEffect(() => {
+    if (count <= 1 || isPaused || trailerOpen || !isInView) return;
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     if (prefersReducedMotion) return;
 
     const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       setIndex((i) => (i + 1) % count);
     }, HERO_AUTO_ROTATE_MS);
 
     return () => window.clearInterval(timer);
-  }, [count, isPaused, trailerOpen]);
+  }, [count, isPaused, trailerOpen, isInView]);
 
   useEffect(() => {
     if (!trailerOpen) return;
@@ -83,6 +100,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Featured spotlight"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
@@ -111,6 +129,8 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
             key={active.id}
             src={heroImg}
             alt={`${active.title} backdrop`}
+            fetchPriority={safeIndex === 0 ? "high" : "auto"}
+            decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
           />
         ) : (
@@ -149,7 +169,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
           <div className="max-w-2xl space-y-3 sm:space-y-4">
             {/* Media Type + Genre Pills + Gold Rating */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md border border-warm-white/15 bg-midnight/75 px-2 py-0.5 text-[10px] font-bold tracking-widest text-warm-white uppercase backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1 rounded-md border border-warm-white/15 bg-midnight/90 px-2 py-0.5 text-[10px] font-bold tracking-widest text-warm-white uppercase">
                 <span className="h-1.5 w-1.5 rounded-full bg-cinema-red" />
                 {active.mediaType === "series" ? "Series" : "Movie"}
               </span>
@@ -165,7 +185,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
               ))}
 
               {typeof active.rating === "number" && active.rating > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-midnight/85 px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums backdrop-blur-sm">
+                <span className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-midnight/92 px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
                   <Star className="h-3 w-3 fill-gold text-gold" aria-hidden="true" />
                   {active.rating.toFixed(1)}
                 </span>
@@ -212,7 +232,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
                   variant="secondary"
                   size="lg"
                   onClick={() => setTrailerOpen(true)}
-                  className="h-10 sm:h-11 px-4 sm:px-6 text-xs sm:text-sm md:text-base bg-charcoal/85 backdrop-blur-sm whitespace-nowrap"
+                  className="h-10 sm:h-11 px-4 sm:px-6 text-xs sm:text-sm md:text-base bg-charcoal/95 whitespace-nowrap"
                 >
                   <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   Trailer
@@ -222,7 +242,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
                   href={detailHref}
                   className={cn(
                     buttonVariants({ variant: "secondary", size: "lg" }),
-                    "h-10 sm:h-11 px-3.5 sm:px-6 text-xs sm:text-sm md:text-base bg-charcoal/85 backdrop-blur-sm whitespace-nowrap"
+                    "h-10 sm:h-11 px-3.5 sm:px-6 text-xs sm:text-sm md:text-base bg-charcoal/95 whitespace-nowrap"
                   )}
                 >
                   <Info className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -236,7 +256,7 @@ export function HeroSpotlight({ items }: { items: HeroSlideItem[] }) {
                 aria-label={saved ? "Remove from watchlist" : "Add to watchlist"}
                 aria-pressed={saved}
                 onClick={() => toggleWatchlist(active)}
-                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 border-warm-white/20 bg-midnight/70 backdrop-blur-sm"
+                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 border-warm-white/20 bg-midnight/90"
               >
                 <Bookmark
                   className={cn(

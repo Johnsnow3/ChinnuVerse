@@ -195,7 +195,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
             <Link
               href={backHref}
               aria-label="Back to title details"
-              className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/65 text-white border border-white/15 backdrop-blur-sm"
+              className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/80 text-white border border-white/15"
             >
               <ChevronLeft className="h-5 w-5" />
             </Link>
@@ -207,7 +207,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
                 player.setControlsVisible(true);
               }}
               aria-label="Unlock player controls"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/75 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-[#E8C4CC] cursor-pointer"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/85 px-4 py-2 text-xs font-semibold text-white hover:border-[#E8C4CC] cursor-pointer"
             >
               <LockOpen className="h-4 w-4 text-[#E8C4CC]" />
               Tap to unlock
@@ -295,7 +295,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
       {/* Center Transport Controls or Buffering Spinner matching n1.jpg & n6.jpg */}
       {!activeError && (player.resolving || player.buffering) ? (
         <div className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2 rounded-2xl bg-black/55 px-5 py-4 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-black/80 px-5 py-4">
             <Loader2 className="h-10 w-10 animate-spin text-white" />
             <span className="text-xs font-medium text-white/80">
               {player.resolving ? `Resolving ${props.displayName} stream...` : "Buffering..."}
@@ -364,7 +364,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
             showControls ? "bottom-28 sm:bottom-28" : "bottom-6 sm:bottom-8"
           )}
         >
-          <p className="max-w-2xl whitespace-pre-line rounded-lg bg-black/70 px-3.5 py-1.5 text-center text-sm sm:text-base md:text-lg font-medium leading-snug text-white shadow-lg backdrop-blur-xs">
+          <p className="max-w-2xl whitespace-pre-line rounded-lg bg-black/82 px-3.5 py-1.5 text-center text-sm sm:text-base md:text-lg font-medium leading-snug text-white shadow-lg">
             {player.activeCueText}
           </p>
         </div>
@@ -372,7 +372,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
 
       {/* Explicit Error Overlay (never silently substitutes providers) */}
       {activeError && (
-        <div className="absolute inset-0 z-35 flex items-center justify-center bg-black/85 p-5 backdrop-blur-sm">
+        <div className="absolute inset-0 z-35 flex items-center justify-center bg-black/90 p-5">
           <div className="w-full max-w-md space-y-4 rounded-3xl border border-white/15 bg-[#16161B] p-6 text-center shadow-2xl">
             <AlertTriangle className="mx-auto h-9 w-9 text-gold" />
             <div className="space-y-1">

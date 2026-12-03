@@ -123,6 +123,12 @@
   animation: cv-download-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* Below-the-fold layout/paint containment for long mobile discovery rails */
+.cv-rail-contain {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 340px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

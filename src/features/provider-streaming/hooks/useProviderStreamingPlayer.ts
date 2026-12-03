@@ -298,6 +298,10 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
 
     let netRetries = 0;
     let mediaRecovered = false;
+    let lastTimeCommitMs = 0;
+    let lastCommittedSec = -1;
+    let lastCommittedDuration = -1;
+    let lastCommittedBuf = -1;
 
     const applyPendingSeekAndRate = () => {
       video.playbackRate = playbackRate;
@@ -342,13 +346,34 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     };
 
     const onTimeUpdate = () => {
-      setCurrentTime(video.currentTime);
-      if (Number.isFinite(video.duration)) setDuration(video.duration);
-      if (video.buffered.length > 0) {
-        setBufferedEnd(video.buffered.end(video.buffered.length - 1));
-      }
       if (video.readyState >= 2 && video.currentTime > 0.5) {
         hasPlayedOnceRef.current = true;
+      }
+      const now = performance.now();
+      const ct = video.currentTime;
+      // Throttle React state updates cleanly (~220ms) unless playback just jumped significantly
+      if (
+        now - lastTimeCommitMs < 220 &&
+        Math.abs(ct - lastCommittedSec) < 0.75
+      ) {
+        return;
+      }
+      lastTimeCommitMs = now;
+      lastCommittedSec = ct;
+      setCurrentTime(ct);
+
+      if (Number.isFinite(video.duration)) {
+        if (Math.abs(video.duration - lastCommittedDuration) >= 0.5) {
+          lastCommittedDuration = video.duration;
+          setDuration(video.duration);
+        }
+      }
+      if (video.buffered.length > 0) {
+        const nextBuf = video.buffered.end(video.buffered.length - 1);
+        if (Math.abs(nextBuf - lastCommittedBuf) >= 0.5) {
+          lastCommittedBuf = nextBuf;
+          setBufferedEnd(nextBuf);
+        }
       }
     };
 

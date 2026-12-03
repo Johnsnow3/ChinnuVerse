@@ -58,8 +58,78 @@ interface CacheBucket<T> {
 }
 
 const MAX_CACHE_ENTRIES = 400;
+const MAX_CONCURRENT_UPSTREAM_PER_PROVIDER = 3;
 const responseCache = new Map<string, CacheBucket<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const providerConcurrencyState = new Map<
+  StreamingProviderId,
+  { active: number; queue: Array<() => void> }
+>();
+
+async function acquireProviderSlot(
+  provider: StreamingProviderId,
+  signal?: AbortSignal
+): Promise<() => void> {
+  if (signal?.aborted) {
+    throw new ChinnuApisError({
+      message: "Request canceled.",
+      code: "ABORTED",
+      statusCode: 499,
+      provider,
+      retryable: false,
+    });
+  }
+
+  let state = providerConcurrencyState.get(provider);
+  if (!state) {
+    state = { active: 0, queue: [] };
+    providerConcurrencyState.set(provider, state);
+  }
+
+  if (state.active < MAX_CONCURRENT_UPSTREAM_PER_PROVIDER) {
+    state.active += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      state!.active = Math.max(0, state!.active - 1);
+      const next = state!.queue.shift();
+      if (next) next();
+    };
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      const idx = state!.queue.indexOf(grant);
+      if (idx >= 0) state!.queue.splice(idx, 1);
+      reject(
+        new ChinnuApisError({
+          message: "Request canceled.",
+          code: "ABORTED",
+          statusCode: 499,
+          provider,
+          retryable: false,
+        })
+      );
+    };
+    const grant = () => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    state!.queue.push(grant);
+  });
+
+  state.active += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    state!.active = Math.max(0, state!.active - 1);
+    const next = state!.queue.shift();
+    if (next) next();
+  };
+}
 
 function scrubSecretText(text: string): string {
   const env = getServerEnv();
@@ -192,6 +262,7 @@ async function fetchChinnuApisJson(params: {
       });
     }
 
+    const releaseSlot = await acquireProviderSlot(provider, signal);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), registry.timeoutMs);
     const onParentAbort = () => controller.abort();
@@ -285,6 +356,7 @@ async function fetchChinnuApisJson(params: {
       }
       throw lastError;
     } finally {
+      releaseSlot();
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onParentAbort);
     }

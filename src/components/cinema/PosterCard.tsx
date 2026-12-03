@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Bookmark, Film, Star } from "lucide-react";
-import { useGuestLibrary } from "@/components/providers/GuestLibraryProvider";
+import { useSavedWatchlist } from "@/components/providers/GuestLibraryProvider";
 import { cn } from "@/lib/utils";
 import type { MovieCard } from "@/types/media";
 
@@ -27,7 +27,7 @@ export function PosterCard({
   progressPercent,
   className,
 }: PosterCardProps) {
-  const { isSaved, toggleWatchlist } = useGuestLibrary();
+  const { isSaved, toggleWatchlist } = useSavedWatchlist();
   const [imgFailed, setImgFailed] = useState(false);
 
   const saved = isSaved(item.id);
@@ -37,7 +37,7 @@ export function PosterCard({
   return (
     <article className={cn("group relative flex flex-col", className)}>
       {/* 2:3 Poster Frame */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-charcoal shadow-[var(--cv-shadow-card)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-cinema-red/50 group-hover:shadow-[0_18px_36px_-14px_rgba(0,0,0,0.9),0_0_20px_-6px_rgba(201,29,46,0.3)]">
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-charcoal shadow-[var(--cv-shadow-card)] transition-[transform,border-color] duration-200 md:group-hover:-translate-y-1 group-hover:border-cinema-red/50">
         <Link
           href={href}
           aria-label={`View ${item.title}`}
@@ -71,15 +71,15 @@ export function PosterCard({
 
         {/* Top-left Rank, Year, or Language/Media Chip */}
         {typeof rank === "number" ? (
-          <span className="pointer-events-none absolute left-2 top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-warm-white/15 bg-midnight/85 px-1.5 font-display text-[11px] font-bold text-gold backdrop-blur-sm">
+          <span className="pointer-events-none absolute left-2 top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-warm-white/15 bg-midnight/92 px-1.5 font-display text-[11px] font-bold text-gold">
             #{rank}
           </span>
         ) : item.year ? (
-          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/80 px-2 py-0.5 text-[11px] font-semibold text-warm-white/95 tabular-nums backdrop-blur-sm">
+          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/92 px-2 py-0.5 text-[11px] font-semibold text-warm-white/95 tabular-nums">
             {item.year}
           </span>
         ) : (
-          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warm-white/90 backdrop-blur-sm">
+          <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-warm-white/10 bg-midnight/92 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warm-white/90">
             {item.languageLabel
               ? item.languageLabel
               : item.mediaType === "series"
@@ -90,7 +90,7 @@ export function PosterCard({
 
         {/* Top-right Gold Rating Badge when real rating exists */}
         {typeof item.rating === "number" && item.rating > 0 && (
-          <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-gold/25 bg-midnight/85 px-1.5 py-0.5 text-[11px] font-bold text-gold tabular-nums backdrop-blur-sm">
+          <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-gold/25 bg-midnight/92 px-1.5 py-0.5 text-[11px] font-bold text-gold tabular-nums">
             <Star className="h-3 w-3 fill-gold text-gold" aria-hidden="true" />
             {item.rating.toFixed(1)}
           </span>

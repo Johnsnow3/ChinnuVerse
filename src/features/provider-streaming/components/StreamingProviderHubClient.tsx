@@ -39,6 +39,7 @@ export interface StreamingShelfWithPosts {
   shelf: StreamingCatalogShelf;
   items: StreamingPostItem[];
   error?: string | null;
+  deferred?: boolean;
 }
 
 export interface StreamingProviderSectionData {
@@ -101,6 +102,7 @@ export function StreamingProviderHubClient({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const shelfAbortRef = useRef<AbortController | null>(null);
 
   const [savedTitles, setSavedTitles] = useState<SavedStreamingTitle[]>([]);
   const [progressItems, setProgressItems] = useState<
@@ -115,12 +117,101 @@ export function StreamingProviderHubClient({
   useEffect(() => {
     return () => {
       searchAbortRef.current?.abort();
+      shelfAbortRef.current?.abort();
     };
   }, []);
 
   const activeMeta =
     directory.find((d) => d.providerId === activeProvider) ?? directory[0];
   const activeSection = sectionsMap[activeProvider];
+
+  // Progressively hydrate deferred shelves for the active provider cleanly (max 2 in flight)
+  useEffect(() => {
+    const section = sectionsMap[activeProvider];
+    if (!section || loadingProvider === activeProvider) return;
+    const pendingFilters = section.shelves
+      .filter((s) => s.deferred && s.items.length === 0 && !s.error)
+      .map((s) => s.shelf);
+    if (pendingFilters.length === 0) return;
+
+    shelfAbortRef.current?.abort();
+    const controller = new AbortController();
+    shelfAbortRef.current = controller;
+
+    (async () => {
+      const queue = [...pendingFilters];
+      const worker = async () => {
+        while (queue.length > 0 && !controller.signal.aborted) {
+          const shelf = queue.shift();
+          if (!shelf) break;
+          try {
+            const pRes = await fetch(
+              `/api/providers/streaming/${encodeURIComponent(activeProvider)}/posts?filter=${encodeURIComponent(shelf.filter)}&page=1`,
+              { signal: controller.signal, cache: "no-store" }
+            );
+            const pJson = (await pRes.json()) as {
+              success?: boolean;
+              data?: StreamingPostItem[];
+              error?: { message?: string };
+            };
+            if (controller.signal.aborted) return;
+            setSectionsMap((prev) => {
+              const cur = prev[activeProvider];
+              if (!cur) return prev;
+              return {
+                ...prev,
+                [activeProvider]: {
+                  ...cur,
+                  shelves: cur.shelves.map((entry) =>
+                    entry.shelf.filter === shelf.filter
+                      ? pRes.ok && pJson.success && pJson.data
+                        ? { shelf, items: pJson.data, deferred: false }
+                        : {
+                            shelf,
+                            items: [],
+                            deferred: false,
+                            error:
+                              pJson.error?.message ||
+                              "Shelf temporarily unavailable.",
+                          }
+                      : entry
+                  ),
+                },
+              };
+            });
+          } catch (err) {
+            if (err instanceof DOMException && err.name === "AbortError") return;
+            setSectionsMap((prev) => {
+              const cur = prev[activeProvider];
+              if (!cur) return prev;
+              return {
+                ...prev,
+                [activeProvider]: {
+                  ...cur,
+                  shelves: cur.shelves.map((entry) =>
+                    entry.shelf.filter === shelf.filter
+                      ? {
+                          shelf,
+                          items: [],
+                          deferred: false,
+                          error: "Unable to load shelf.",
+                        }
+                      : entry
+                  ),
+                },
+              };
+            });
+          }
+        }
+      };
+
+      await Promise.all([worker(), worker()]);
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeProvider, sectionsMap, loadingProvider]);
 
   const reloadProvider = async (providerId: StreamingProviderId) => {
     setLoadingProvider(providerId);
@@ -280,6 +371,9 @@ export function StreamingProviderHubClient({
                       setActiveProvider(prov.providerId);
                       setSearchResults(null);
                       setSearchError(null);
+                      if (!sectionsMap[prov.providerId]) {
+                        void reloadProvider(prov.providerId);
+                      }
                       if (query.trim()) {
                         void runSearch(query, prov.providerId);
                       }
@@ -580,6 +674,7 @@ export function StreamingProviderHubClient({
                 title={entry.shelf.title}
                 filter={entry.shelf.filter}
                 items={entry.items}
+                loading={Boolean(entry.deferred)}
                 cardAspect={activeMeta?.cardAspect}
                 error={entry.error}
                 onRetry={() => void reloadProvider(activeProvider)}

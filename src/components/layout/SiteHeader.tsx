@@ -308,7 +308,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/92 backdrop-blur-lg">
+      <header className="sticky top-0 z-40 border-b border-border/80 bg-midnight/96 md:bg-midnight/92 md:backdrop-blur-md">
         <div className="mx-auto flex h-14 sm:h-16 max-w-[1400px] items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-4 md:px-8">
           {/* Left cluster: Hamburger (mobile/tablet) + Brand + Desktop Nav */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 md:gap-6">

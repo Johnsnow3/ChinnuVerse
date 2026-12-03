@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { LiveTvCatalogClient } from "@/components/live-tv/LiveTvCatalogClient";
+import { applyLiveTvCatalogFilters } from "@/lib/live-tv/catalog-normalizer";
 import { sanitizeLiveTvText } from "@/lib/live-tv/security";
 import { getLiveTvService, LiveTvUpstreamError } from "@/lib/live-tv/service";
 import type { LiveTvApiVersion, LiveTvCataloguePayload } from "@/types/live-tv";
 
 export const dynamic = "force-dynamic";
+
+const INITIAL_SSR_LIVE_TV_SLICE = 48;
 
 export const metadata: Metadata = {
   title: "Live TV",
@@ -34,10 +37,27 @@ export default async function LiveTvPage({ searchParams }: LiveTvPageProps) {
   let initialError: string | null = null;
 
   try {
-    initialCatalogue = await getLiveTvService().getCatalogue({
+    const fullCatalogue = await getLiveTvService().getCatalogue({
       version,
       q: version === "v2" ? query : undefined,
     });
+    if (fullCatalogue) {
+      const filtered = applyLiveTvCatalogFilters(fullCatalogue, {
+        category,
+        lang,
+        tag,
+        q: query,
+      });
+      if (filtered.channels.length > INITIAL_SSR_LIVE_TV_SLICE) {
+        initialCatalogue = {
+          ...filtered,
+          channels: filtered.channels.slice(0, INITIAL_SSR_LIVE_TV_SLICE),
+          isPartial: true,
+        };
+      } else {
+        initialCatalogue = fullCatalogue;
+      }
+    }
   } catch (err) {
     initialError =
       err instanceof LiveTvUpstreamError

@@ -78,6 +78,8 @@ export function LiveTvCatalogClient({
 
   const abortRef = useRef<AbortController | null>(null);
   const browserSyncAbortRef = useRef<AbortController | null>(null);
+  const catalogueRef = useRef<LiveTvCataloguePayload | null>(catalogue);
+  catalogueRef.current = catalogue;
   const isFirstMountRef = useRef(true);
   const lastSyncedQueryRef = useRef(
     buildLiveTvCatalogQuery({
@@ -134,26 +136,43 @@ export function LiveTvCatalogClient({
   // Reconcile V1 catalogue via public CORS API directly from the user's region
   // so geo-filtered non-India server edges (e.g. Railway sin1) do not hide channels
   // that are legitimately available in the user's browser region.
-  const reconcileDirectBrowserV1 = useCallback(async () => {
+  const reconcileDirectBrowserV1 = useCallback(async (needsFullFallback = false) => {
     browserSyncAbortRef.current?.abort();
     const controller = new AbortController();
     browserSyncAbortRef.current = controller;
 
     try {
-      const direct = await fetchAndNormalizeDirectV1Catalogue(controller.signal);
-      if (controller.signal.aborted || !direct) return;
+      const direct = await fetchAndNormalizeDirectV1Catalogue(controller.signal).catch(
+        () => null
+      );
+      if (controller.signal.aborted) return;
 
-      setCatalogue((prev) => {
-        if (prev && prev.version !== "v1") return prev;
-        if (prev && direct.channels.length < prev.channels.length) {
-          return prev;
+      if (direct && direct.channels.length > 0) {
+        setCatalogue((prev) => {
+          if (prev && prev.version !== "v1") return prev;
+          if (prev && !prev.isPartial && direct.channels.length < prev.channels.length) {
+            return prev;
+          }
+          return direct;
+        });
+        setErrorMessage(null);
+        setLoading(false);
+        return;
+      }
+
+      if (needsFullFallback) {
+        const res = await fetch("/api/live-tv/channels?version=v1", {
+          signal: controller.signal,
+        });
+        const body = (await res.json().catch(() => null)) as LiveTvCataloguePayload | null;
+        if (!controller.signal.aborted && res.ok && body && Array.isArray(body.channels)) {
+          setCatalogue(body);
+          setErrorMessage(null);
+          setLoading(false);
         }
-        return direct;
-      });
-      setErrorMessage(null);
-      setLoading(false);
+      }
     } catch {
-      // Keep existing server SSR/API catalogue intact if direct browser fetch fails
+      // Keep existing server SSR/API catalogue intact if background sync fails
     }
   }, []);
 
@@ -237,10 +256,23 @@ export function LiveTvCatalogClient({
       isFirstMountRef.current = false;
       if (initialCatalogue && initialCatalogue.version === version) {
         if (version === "v1") {
-          void reconcileDirectBrowserV1();
+          const timer = window.setTimeout(() => {
+            void reconcileDirectBrowserV1(Boolean(initialCatalogue.isPartial));
+          }, 120);
+          return () => {
+            window.clearTimeout(timer);
+            browserSyncAbortRef.current?.abort();
+          };
         }
         return () => browserSyncAbortRef.current?.abort();
       }
+    }
+    const current = catalogueRef.current;
+    if (version === "v1" && current && current.version === "v1") {
+      if (current.isPartial) {
+        void reconcileDirectBrowserV1(true);
+      }
+      return () => browserSyncAbortRef.current?.abort();
     }
     void fetchVersionCatalogue(version, debouncedQuery);
     return () => {
@@ -740,7 +772,7 @@ export function LiveTvCatalogClient({
                 {visibleChannels.map((channel) => (
                   <div
                     key={channel.id}
-                    className="group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-all hover:-translate-y-0.5 hover:border-cinema-red/70 hover:bg-charcoal-elevated/90 hover:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                    className="cv-rail-contain group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-colors hover:border-cinema-red/70 hover:bg-charcoal-elevated/90"
                   >
                     <Link
                       href={`/live-tv/${encodeURIComponent(channel.id)}${returnFilterQuery}`}
@@ -794,15 +826,25 @@ export function LiveTvCatalogClient({
                 ))}
               </div>
 
-              {hasMore && (
+              {(hasMore || (catalogue?.isPartial && filteredChannels.length < (catalogue.filteredCount || 0))) && (
                 <div className="flex justify-center pt-2">
                   <button
                     type="button"
-                    onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                    onClick={() => {
+                      setVisibleLimit((prev) => prev + PAGE_SIZE);
+                      if (catalogue?.isPartial) {
+                        void reconcileDirectBrowserV1(true);
+                      }
+                    }}
                     className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border-strong bg-charcoal px-6 text-xs sm:text-sm font-semibold text-warm-white transition hover:border-cinema-red hover:bg-charcoal-elevated cursor-pointer"
                   >
                     Load More Channels (
-                    {(filteredChannels.length - visibleChannels.length).toLocaleString()}{" "}
+                    {Math.max(
+                      0,
+                      (catalogue?.isPartial
+                        ? catalogue.filteredCount
+                        : filteredChannels.length) - visibleChannels.length
+                    ).toLocaleString()}{" "}
                     remaining)
                   </button>
                 </div>

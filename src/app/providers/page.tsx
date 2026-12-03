@@ -16,6 +16,8 @@ import type { ProviderDirectoryItem } from "@/features/provider-streaming/types"
 
 export const dynamic = "force-dynamic";
 
+const INITIAL_SSR_SHELF_LIMIT = 2;
+
 export const metadata: Metadata = {
   title: "Streaming Partners · Netflix, Disney+, Prime Video | ChinnuVerse",
   description:
@@ -24,8 +26,11 @@ export const metadata: Metadata = {
 
 export default async function StreamingProvidersHubPage() {
   const registered = listRegisteredProviders();
+  const initialProvider = registered[0]!;
 
-  const [directory, sections] = await Promise.all([
+  // Only block SSR on lightweight directory checks + top 2 shelves of the active default tab;
+  // additional shelves & secondary provider tabs load progressively on the client.
+  const [directory, initialSection] = await Promise.all([
     Promise.all(
       registered.map(async (entry): Promise<ProviderDirectoryItem> => {
         const [infoRes, statusRes] = await Promise.allSettled([
@@ -50,50 +55,63 @@ export default async function StreamingProvidersHubPage() {
         };
       })
     ),
-    Promise.all(
-      registered.map(async (entry): Promise<StreamingProviderSectionData> => {
-        try {
-          const catalog = await getStreamingProviderCatalog(entry.providerId);
-          const shelves: StreamingShelfWithPosts[] = await Promise.all(
-            catalog.map(async (shelf) => {
-              try {
-                const items = await getStreamingProviderPosts({
-                  provider: entry.providerId,
-                  filter: shelf.filter,
-                  page: 1,
-                });
-                return { shelf, items };
-              } catch (err) {
-                return {
-                  shelf,
-                  items: [],
-                  error:
-                    err instanceof Error
-                      ? err.message
-                      : "Unable to load shelf.",
-                };
-              }
-            })
-          );
-          return { providerId: entry.providerId, shelves };
-        } catch (err) {
-          return {
-            providerId: entry.providerId,
-            shelves: [],
-            error:
-              err instanceof Error
-                ? err.message
-                : `Unable to load ${entry.displayName} catalogue.`,
-          };
-        }
-      })
-    ),
+    (async (): Promise<StreamingProviderSectionData> => {
+      try {
+        const catalog = await getStreamingProviderCatalog(
+          initialProvider.providerId
+        );
+        const eagerCatalog = catalog.slice(0, INITIAL_SSR_SHELF_LIMIT);
+        const deferredCatalog = catalog.slice(INITIAL_SSR_SHELF_LIMIT);
+
+        const eagerShelves: StreamingShelfWithPosts[] = await Promise.all(
+          eagerCatalog.map(async (shelf) => {
+            try {
+              const items = await getStreamingProviderPosts({
+                provider: initialProvider.providerId,
+                filter: shelf.filter,
+                page: 1,
+              });
+              return { shelf, items };
+            } catch (err) {
+              return {
+                shelf,
+                items: [],
+                error:
+                  err instanceof Error ? err.message : "Unable to load shelf.",
+              };
+            }
+          })
+        );
+
+        const deferredShelves: StreamingShelfWithPosts[] = deferredCatalog.map(
+          (shelf) => ({
+            shelf,
+            items: [],
+            deferred: true,
+          })
+        );
+
+        return {
+          providerId: initialProvider.providerId,
+          shelves: [...eagerShelves, ...deferredShelves],
+        };
+      } catch (err) {
+        return {
+          providerId: initialProvider.providerId,
+          shelves: [],
+          error:
+            err instanceof Error
+              ? err.message
+              : `Unable to load ${initialProvider.displayName} catalogue.`,
+        };
+      }
+    })(),
   ]);
 
   return (
     <StreamingProviderHubClient
       directory={directory}
-      initialSections={sections}
+      initialSections={[initialSection]}
     />
   );
 }

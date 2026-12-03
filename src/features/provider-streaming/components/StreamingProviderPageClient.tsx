@@ -32,6 +32,7 @@ interface StreamingProviderPageClientProps {
     shelf: StreamingCatalogShelf;
     items: StreamingPostItem[];
     error?: string | null;
+    deferred?: boolean;
   }>;
   initialError?: string | null;
   initialQuery?: string;
@@ -62,10 +63,74 @@ export function StreamingProviderPageClient({
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const pending = shelves
+      .filter((s) => s.deferred && s.items.length === 0 && !s.error)
+      .map((s) => s.shelf);
+
+    if (pending.length === 0) {
+      return () => {
+        abortRef.current?.abort();
+      };
+    }
+
+    (async () => {
+      const queue = [...pending];
+      const worker = async () => {
+        while (queue.length > 0 && !controller.signal.aborted) {
+          const shelf = queue.shift();
+          if (!shelf) break;
+          try {
+            const pRes = await fetch(
+              `/api/providers/streaming/${encodeURIComponent(providerId)}/posts?filter=${encodeURIComponent(shelf.filter)}&page=1`,
+              { signal: controller.signal, cache: "no-store" }
+            );
+            const pJson = (await pRes.json()) as {
+              success?: boolean;
+              data?: StreamingPostItem[];
+              error?: { message?: string };
+            };
+            if (controller.signal.aborted) return;
+            setShelves((prev) =>
+              prev.map((entry) =>
+                entry.shelf.filter === shelf.filter
+                  ? pRes.ok && pJson.success && pJson.data
+                    ? { shelf, items: pJson.data, deferred: false }
+                    : {
+                        shelf,
+                        items: [],
+                        deferred: false,
+                        error: pJson.error?.message || "Shelf unavailable.",
+                      }
+                  : entry
+              )
+            );
+          } catch (err) {
+            if (err instanceof DOMException && err.name === "AbortError") return;
+            setShelves((prev) =>
+              prev.map((entry) =>
+                entry.shelf.filter === shelf.filter
+                  ? {
+                      shelf,
+                      items: [],
+                      deferred: false,
+                      error: "Unable to load shelf.",
+                    }
+                  : entry
+              )
+            );
+          }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+    })();
+
     return () => {
+      controller.abort();
       abortRef.current?.abort();
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId]);
 
   const executeSearch = async (rawQuery: string) => {
     abortRef.current?.abort();
@@ -379,6 +444,7 @@ export function StreamingProviderPageClient({
               title={entry.shelf.title}
               filter={entry.shelf.filter}
               items={entry.items}
+              loading={Boolean(entry.deferred)}
               cardAspect={cardAspect}
               error={entry.error}
               onRetry={() => void retryCatalog()}

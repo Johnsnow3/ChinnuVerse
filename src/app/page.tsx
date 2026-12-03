@@ -8,6 +8,7 @@ import { HomeSearchSpotlight } from "@/components/home/HomeSearchSpotlight";
 import { PersonalHomeRails } from "@/components/home/PersonalHomeRails";
 import { GenreExploreStrip } from "@/components/home/GenreExploreStrip";
 import { MovieRail } from "@/components/cinema/MovieRail";
+import { DeferredMountSection } from "@/components/ui/DeferredMountSection";
 import { ErrorState } from "@/components/ui/StateViews";
 import { getPublishedCollections } from "@/lib/site/config";
 import {
@@ -166,7 +167,7 @@ export default async function HomePage() {
         <MovieRail
           title="Trending in India Today"
           subtitle="Popular Indian releases across Hindi, Telugu, Tamil, Malayalam & Kannada"
-          items={indianMovies}
+          items={indianMovies.slice(0, 12)}
           seeAllHref="/discover?section=Indian+Movies"
           seeAllLabel="More"
         />
@@ -199,7 +200,7 @@ export default async function HomePage() {
         <MovieRail
           title="Trending Now"
           subtitle="Most watched movies and series right now"
-          items={trendingItems}
+          items={trendingItems.slice(0, 12)}
           seeAllHref="/discover?view=trending"
           seeAllLabel="More"
           ranked
@@ -214,36 +215,48 @@ export default async function HomePage() {
         <HomeStreamingPartnersAsync />
       </Suspense>
 
-      {adminCollections.map((col) => (
-        <MovieRail
-          key={col.id}
-          title={col.title}
-          subtitle={col.description || "Curated selection"}
-          items={col.items.map((item) => ({
-            id: `${item.providerKey}:${item.subjectId}`,
-            provider: item.providerKey,
-            providerId: item.subjectId,
-            subjectId: item.subjectId,
-            detailPath: item.detailPath ?? undefined,
-            title: item.titleSnapshot,
-            posterUrl: item.posterSnapshot ?? undefined,
-            genres: [],
-            mediaType: item.mediaType,
-            hasResource: true,
-          }))}
-          seeAllLabel="More"
-        />
-      ))}
+      {adminCollections.length > 0 && (
+        <DeferredMountSection fallbackHeightClass="min-h-[280px]">
+          <div className="space-y-9 sm:space-y-12">
+            {adminCollections.map((col) => (
+              <MovieRail
+                key={col.id}
+                title={col.title}
+                subtitle={col.description || "Curated selection"}
+                items={col.items.slice(0, 12).map((item) => ({
+                  id: `${item.providerKey}:${item.subjectId}`,
+                  provider: item.providerKey,
+                  providerId: item.subjectId,
+                  subjectId: item.subjectId,
+                  detailPath: item.detailPath ?? undefined,
+                  title: item.titleSnapshot,
+                  posterUrl: item.posterSnapshot ?? undefined,
+                  genres: [],
+                  mediaType: item.mediaType,
+                  hasResource: true,
+                }))}
+                seeAllLabel="More"
+              />
+            ))}
+          </div>
+        </DeferredMountSection>
+      )}
 
-      {curatedSections.map((section) => (
-        <MovieRail
-          key={section.id}
-          title={section.title}
-          items={section.items}
-          seeAllHref={`/discover?section=${encodeURIComponent(section.title)}`}
-          seeAllLabel="More"
-        />
-      ))}
+      {curatedSections.length > 0 && (
+        <DeferredMountSection fallbackHeightClass="min-h-[320px]">
+          <div className="space-y-9 sm:space-y-12">
+            {curatedSections.map((section) => (
+              <MovieRail
+                key={section.id}
+                title={section.title}
+                items={section.items.slice(0, 12)}
+                seeAllHref={`/discover?section=${encodeURIComponent(section.title)}`}
+                seeAllLabel="More"
+              />
+            ))}
+          </div>
+        </DeferredMountSection>
+      )}
 
       {/* Real Live TV & Live Sports Entry Banner */}
       <section

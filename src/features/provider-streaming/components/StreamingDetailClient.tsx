@@ -345,7 +345,7 @@ export function StreamingDetailClient({
           <Link
             href={buildProviderHref(providerId)}
             aria-label={`Back to ${displayName}`}
-            className="absolute left-4 top-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md border border-white/15 hover:border-[#E8C4CC]"
+            className="absolute left-4 top-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/80 text-white border border-white/15 hover:border-[#E8C4CC]"
           >
             <ChevronLeft className="h-5 w-5" />
           </Link>
@@ -591,7 +591,7 @@ export function StreamingDetailClient({
           role="dialog"
           aria-modal="true"
           aria-label="Stream sources and subtitles"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSheetOpen(false);
           }}

@@ -6,10 +6,6 @@ import type {
   LiveTvSyncDiagnostics,
 } from "@/types/live-tv";
 import {
-  v1ChannelResolverSchema,
-  v1ChannelsResponseSchema,
-} from "@/lib/live-tv/schemas";
-import {
   isDashManifestUrl,
   isHlsManifestUrl,
   isValidClearKeyHex,
@@ -96,36 +92,66 @@ export function normalizeV1CatalogueResponse(
   rawData: unknown,
   source: "server" | "browser" = "server"
 ): LiveTvCataloguePayload | null {
-  const parsed = v1ChannelsResponseSchema.safeParse(rawData);
-  if (!parsed.success) return null;
+  if (!rawData || typeof rawData !== "object") return null;
+  const obj = rawData as Record<string, unknown>;
+  if (!Array.isArray(obj.channels)) return null;
+
+  const rawChannels = obj.channels as Array<Record<string, unknown>>;
+  const rawCategories = Array.isArray(obj.categories)
+    ? obj.categories.filter((x): x is string => typeof x === "string")
+    : [];
+  const rawLanguages = Array.isArray(obj.languages)
+    ? obj.languages.filter((x): x is string => typeof x === "string")
+    : [];
+  const rawProviderCount =
+    typeof obj.count === "number" &&
+    Number.isInteger(obj.count) &&
+    obj.count >= 0
+      ? obj.count
+      : null;
 
   const byExactId = new Map<string, LiveTvChannel>();
   let rejectedCount = 0;
   let duplicateIdCount = 0;
 
-  for (const item of parsed.data.channels) {
-    if (!isValidLiveTvChannelId(item.id)) {
+  for (const item of rawChannels) {
+    if (!item || typeof item !== "object") {
+      rejectedCount += 1;
+      continue;
+    }
+    const rawId = typeof item.id === "string" ? item.id : "";
+    if (!rawId || !isValidLiveTvChannelId(rawId)) {
       rejectedCount += 1;
       continue;
     }
 
-    const id = item.id.trim();
+    const id = rawId.trim();
     if (byExactId.has(id)) {
       duplicateIdCount += 1;
       continue;
     }
 
-    const name = sanitizeLiveTvText(item.name, 140);
+    const rawName = typeof item.name === "string" ? item.name : "";
+    const name = sanitizeLiveTvText(rawName, 140);
     if (!name) {
       rejectedCount += 1;
       continue;
     }
 
-    const category = sanitizeLiveTvText(item.category, 64) || "General";
-    const language = sanitizeLiveTvText(item.language, 48) || "Multi";
+    const category =
+      sanitizeLiveTvText(
+        typeof item.category === "string" ? item.category : "General",
+        64
+      ) || "General";
+    const language =
+      sanitizeLiveTvText(
+        typeof item.language === "string" ? item.language : "Multi",
+        48
+      ) || "Multi";
     const tags = Array.from(
       new Set(
-        (item.tags ?? [])
+        (Array.isArray(item.tags) ? item.tags : [])
+          .filter((t): t is string => typeof t === "string")
           .map((t) => sanitizeLiveTvText(t, 48))
           .filter(Boolean)
       )
@@ -137,11 +163,17 @@ export function normalizeV1CatalogueResponse(
       category,
       language,
       tags,
-      logoUrl: normalizeLiveTvImageUrl(item.logo),
+      logoUrl: normalizeLiveTvImageUrl(
+        typeof item.logo === "string" ? item.logo : null
+      ),
       version: "v1",
       hasLiveIndicator: true,
-      hasProviderEmbedRef: isSafeProviderWebRef(item.embed),
-      hasProviderWatchRef: isSafeProviderWebRef(item.watch),
+      hasProviderEmbedRef: isSafeProviderWebRef(
+        typeof item.embed === "string" ? item.embed : undefined
+      ),
+      hasProviderWatchRef: isSafeProviderWebRef(
+        typeof item.watch === "string" ? item.watch : undefined
+      ),
     });
   }
 
@@ -154,14 +186,14 @@ export function normalizeV1CatalogueResponse(
 
   const categories = Array.from(
     new Set([
-      ...parsed.data.categories.map((x) => sanitizeLiveTvText(x, 64)).filter(Boolean),
+      ...rawCategories.map((x) => sanitizeLiveTvText(x, 64)).filter(Boolean),
       ...channels.map((c) => c.category).filter(Boolean),
     ])
   ).sort((a, b) => a.localeCompare(b));
 
   const languages = Array.from(
     new Set([
-      ...parsed.data.languages.map((x) => sanitizeLiveTvText(x, 48)).filter(Boolean),
+      ...rawLanguages.map((x) => sanitizeLiveTvText(x, 48)).filter(Boolean),
       ...channels.map((c) => c.language).filter(Boolean),
     ])
   ).sort((a, b) => a.localeCompare(b));
@@ -170,9 +202,8 @@ export function normalizeV1CatalogueResponse(
     new Set(channels.flatMap((c) => c.tags))
   ).sort((a, b) => a.localeCompare(b));
 
-  const providerCount =
-    typeof parsed.data.count === "number" ? parsed.data.count : null;
-  const fetchedCount = parsed.data.channels.length;
+  const providerCount = rawProviderCount;
+  const fetchedCount = rawChannels.length;
   const countMismatch =
     providerCount !== null && providerCount !== fetchedCount;
 
@@ -331,10 +362,13 @@ export function normalizeV1StreamResolution(
   rawData: unknown,
   resolvedVia: "server" | "browser_direct" = "server"
 ): LiveTvStreamResolution | null {
-  const parsed = v1ChannelResolverSchema.safeParse(rawData);
-  if (!parsed.success) return null;
+  if (!rawData || typeof rawData !== "object") return null;
+  const obj = rawData as Record<string, unknown>;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) return null;
 
-  const rawSources = parsed.data.sources ?? [];
+  const rawSources = Array.isArray(obj.sources)
+    ? obj.sources.filter((s): s is string => typeof s === "string")
+    : [];
   const validSources: string[] = [];
   for (const src of rawSources) {
     const check = validateLiveTvMediaUrl(src);
@@ -344,26 +378,50 @@ export function normalizeV1StreamResolution(
   }
 
   let drm: LiveTvDrmConfig | null = null;
+  const rawDrm =
+    obj.drm && typeof obj.drm === "object"
+      ? (obj.drm as Record<string, unknown>)
+      : null;
   if (
-    parsed.data.drm &&
-    parsed.data.drm.type.toLowerCase() === "clearkey" &&
-    isValidClearKeyHex(parsed.data.drm.keyId) &&
-    isValidClearKeyHex(parsed.data.drm.key)
+    rawDrm &&
+    typeof rawDrm.type === "string" &&
+    typeof rawDrm.keyId === "string" &&
+    typeof rawDrm.key === "string" &&
+    rawDrm.type.toLowerCase() === "clearkey" &&
+    isValidClearKeyHex(rawDrm.keyId) &&
+    isValidClearKeyHex(rawDrm.key)
   ) {
     drm = {
       type: "clearkey",
-      keyId: parsed.data.drm.keyId.trim().toLowerCase(),
-      key: parsed.data.drm.key.trim().toLowerCase(),
+      keyId: rawDrm.keyId.trim().toLowerCase(),
+      key: rawDrm.key.trim().toLowerCase(),
     };
   }
+
+  const chName =
+    sanitizeLiveTvText(typeof obj.name === "string" ? obj.name : undefined, 140) ||
+    channelId;
+  const chCategory =
+    sanitizeLiveTvText(
+      typeof obj.category === "string" ? obj.category : undefined,
+      64
+    ) || undefined;
+  const chLanguage =
+    sanitizeLiveTvText(
+      typeof obj.language === "string" ? obj.language : undefined,
+      48
+    ) || undefined;
+  const chLogoUrl = normalizeLiveTvImageUrl(
+    typeof obj.logo === "string" ? obj.logo : null
+  );
 
   if (validSources.length === 0) {
     return {
       id: channelId,
-      name: sanitizeLiveTvText(parsed.data.name, 140) || channelId,
-      category: sanitizeLiveTvText(parsed.data.category, 64) || undefined,
-      language: sanitizeLiveTvText(parsed.data.language, 48) || undefined,
-      logoUrl: normalizeLiveTvImageUrl(parsed.data.logo),
+      name: chName,
+      category: chCategory,
+      language: chLanguage,
+      logoUrl: chLogoUrl,
       version: "v1",
       streamKind: "unavailable",
       sources: [],
@@ -386,10 +444,10 @@ export function normalizeV1StreamResolution(
 
   return {
     id: channelId,
-    name: sanitizeLiveTvText(parsed.data.name, 140) || channelId,
-    category: sanitizeLiveTvText(parsed.data.category, 64) || undefined,
-    language: sanitizeLiveTvText(parsed.data.language, 48) || undefined,
-    logoUrl: normalizeLiveTvImageUrl(parsed.data.logo),
+    name: chName,
+    category: chCategory,
+    language: chLanguage,
+    logoUrl: chLogoUrl,
     version: "v1",
     streamKind,
     sources: validSources,
