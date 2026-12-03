@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { Radio, Trophy, ArrowRight } from "lucide-react";
 import { getMovieProviderService } from "@/lib/providers/service";
@@ -10,8 +10,81 @@ import { GenreExploreStrip } from "@/components/home/GenreExploreStrip";
 import { MovieRail } from "@/components/cinema/MovieRail";
 import { ErrorState } from "@/components/ui/StateViews";
 import { getPublishedCollections } from "@/lib/site/config";
+import {
+  getStreamingProviderCatalog,
+  getStreamingProviderInfo,
+  getStreamingProviderPosts,
+} from "@/features/provider-streaming/server/chinnuapis-client";
+import { listRegisteredProviders } from "@/features/provider-streaming/server/registry";
+import {
+  HomeStreamingPartnersSection,
+  type HomeStreamingProviderCardData,
+} from "@/features/provider-streaming/components/HomeStreamingPartnersSection";
 
 export const dynamic = "force-dynamic";
+
+async function HomeStreamingPartnersAsync() {
+  const registered = listRegisteredProviders();
+  const providers: HomeStreamingProviderCardData[] = await Promise.all(
+    registered.map(async (entry): Promise<HomeStreamingProviderCardData> => {
+      try {
+        const [infoRes, catRes] = await Promise.allSettled([
+          getStreamingProviderInfo(entry.providerId),
+          getStreamingProviderCatalog(entry.providerId),
+        ]);
+
+        const iconUrl =
+          infoRes.status === "fulfilled" && infoRes.value.icon
+            ? infoRes.value.icon
+            : entry.iconFallback;
+
+        let firstShelf: HomeStreamingProviderCardData["firstShelf"] = null;
+        if (catRes.status === "fulfilled" && catRes.value[0]) {
+          const shelf = catRes.value[0];
+          try {
+            const posts = await getStreamingProviderPosts({
+              provider: entry.providerId,
+              filter: shelf.filter,
+              page: 1,
+            });
+            firstShelf = { shelf, items: posts };
+          } catch {
+            firstShelf = null;
+          }
+        }
+
+        return {
+          providerId: entry.providerId,
+          displayName: entry.displayName,
+          tagline: entry.tagline,
+          cardAspect: entry.cardAspect,
+          brandTintClass: entry.brandTintClass,
+          iconUrl,
+          firstShelf,
+          error:
+            catRes.status === "rejected"
+              ? catRes.reason instanceof Error
+                ? catRes.reason.message
+                : "Unavailable"
+              : undefined,
+        };
+      } catch (err) {
+        return {
+          providerId: entry.providerId,
+          displayName: entry.displayName,
+          tagline: entry.tagline,
+          cardAspect: entry.cardAspect,
+          brandTintClass: entry.brandTintClass,
+          iconUrl: entry.iconFallback,
+          firstShelf: null,
+          error: err instanceof Error ? err.message : "Unavailable",
+        };
+      }
+    })
+  );
+
+  return <HomeStreamingPartnersSection providers={providers} />;
+}
 
 export default async function HomePage() {
   const service = getMovieProviderService();
@@ -132,6 +205,14 @@ export default async function HomePage() {
           ranked
         />
       )}
+
+      <Suspense
+        fallback={
+          <div className="h-24 animate-pulse rounded-2xl border border-border bg-charcoal/50" />
+        }
+      >
+        <HomeStreamingPartnersAsync />
+      </Suspense>
 
       {adminCollections.map((col) => (
         <MovieRail

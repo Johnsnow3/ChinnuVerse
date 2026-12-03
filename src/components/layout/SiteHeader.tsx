@@ -17,6 +17,7 @@ import {
   Send,
   Settings,
   Shield,
+  Sparkles,
   Trophy,
   Tv,
   User,
@@ -39,6 +40,7 @@ const DESKTOP_NAV_LINKS: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
+  { href: "/providers", label: "Streaming", icon: Sparkles },
   { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
   { href: "/live-tv?category=Live+Sports", label: "Sports", icon: Trophy },
   { href: "/downloads", label: "Downloads", icon: Download },
@@ -49,6 +51,7 @@ const DRAWER_PRIMARY_LINKS: NavItem[] = [
   { href: "/discover?view=trending", label: "Trending", icon: Compass },
   { href: "/discover?type=movie", label: "Movies", icon: Film },
   { href: "/discover?type=series", label: "Series", icon: Tv },
+  { href: "/providers", label: "Streaming Partners", icon: Sparkles },
   { href: "/live-tv?category=Live+Sports", label: "Live Sport", icon: Trophy },
   { href: "/live-tv", label: "Live TV", icon: Radio, liveBadge: true },
 ];
@@ -86,6 +89,9 @@ function isNavItemActive(
       catLower !== "live sports" &&
       catLower !== "sports"
     );
+  }
+  if (href === "/providers") {
+    return pathname === "/providers" || Boolean(pathname?.startsWith("/providers/"));
   }
   return pathname === href;
 }

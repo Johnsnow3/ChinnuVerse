@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const CANONICAL_JSMOVIEBOX_API_BASE_URL = "https://jsmovieboxapi.vercel.app";
+export const CANONICAL_CHINNUAPIS_BASE_URL = "https://chinnuapis.up.railway.app";
 
 const INVALID_OR_LEGACY_JSMOVIEBOX_HOSTS = new Map<string, string>([
   [
@@ -57,6 +58,12 @@ const serverEnvSchema = z.object({
     .string()
     .url()
     .default(CANONICAL_JSMOVIEBOX_API_BASE_URL),
+  CHINNUAPIS_BASE_URL: z
+    .string()
+    .url()
+    .default(CANONICAL_CHINNUAPIS_BASE_URL),
+  CHINNUAPIS_API_KEY: z.string().optional().default(""),
+  STREAM_RELAY_SECRET: z.string().optional().default(""),
   SUPABASE_URL: z.string().optional().default(""),
   NEXT_PUBLIC_SUPABASE_URL: z.string().optional().default(""),
   SUPABASE_ANON_KEY: z.string().optional().default(""),
@@ -92,6 +99,12 @@ export function getServerEnv(): ServerEnv {
     NODE_ENV: process.env.NODE_ENV,
     APP_BASE_URL: process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
     JSMOVIEBOX_API_BASE_URL: resolvedJsMovieBox.url,
+    CHINNUAPIS_BASE_URL:
+      (process.env.CHINNUAPIS_BASE_URL || CANONICAL_CHINNUAPIS_BASE_URL)
+        .trim()
+        .replace(/\/+$/, ""),
+    CHINNUAPIS_API_KEY: process.env.CHINNUAPIS_API_KEY ?? "",
+    STREAM_RELAY_SECRET: process.env.STREAM_RELAY_SECRET ?? "",
     SUPABASE_URL: process.env.SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,

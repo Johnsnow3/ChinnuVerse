@@ -1,0 +1,82 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { Film } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { StreamingPostItem, StreamingProviderId } from "../types";
+import { buildProviderTitleHref } from "../utils/route-builders";
+
+export interface StreamingPosterCardProps {
+  providerId: StreamingProviderId;
+  item: StreamingPostItem;
+  defaultAspect?: "poster" | "landscape";
+  className?: string;
+}
+
+export function StreamingPosterCard({
+  providerId,
+  item,
+  defaultAspect = "poster",
+  className,
+}: StreamingPosterCardProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const isLandscape =
+    defaultAspect === "landscape" ||
+    (typeof item.aspectRatio === "number" && item.aspectRatio > 1.25);
+
+  const href = buildProviderTitleHref(providerId, item.link);
+  const badgeText =
+    item.badge || (item.recentlyAdded ? "Recently added" : null);
+
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group block shrink-0 snap-start focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C4CC] rounded-xl",
+        className
+      )}
+    >
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-xl border border-white/10 bg-[#141418] transition-transform duration-200 group-hover:scale-[1.02] group-hover:border-white/25",
+          isLandscape ? "aspect-video" : "aspect-[2/3]"
+        )}
+      >
+        {item.image && !imgFailed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={item.image}
+            alt={item.title}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover object-center transition-opacity duration-300"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#16161B] p-3 text-center">
+            <Film className="h-6 w-6 text-white/35" />
+            <span className="line-clamp-2 text-xs text-white/60">
+              {item.title}
+            </span>
+          </div>
+        )}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
+        />
+
+        {badgeText && (
+          <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white shadow">
+            {badgeText}
+          </span>
+        )}
+      </div>
+
+      <p className="mt-1.5 truncate text-xs sm:text-[13px] font-medium text-warm-white/90 group-hover:text-white">
+        {item.title}
+      </p>
+    </Link>
+  );
+}

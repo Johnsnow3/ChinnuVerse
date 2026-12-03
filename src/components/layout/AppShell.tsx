@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isWatchPage = Boolean(pathname?.startsWith("/watch/"));
+  const isProviderWatchPage = /^\/providers\/[^/]+\/watch(?:\/|$)/.test(
+    pathname ?? ""
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -24,18 +27,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div
             className={cn(
               "flex min-h-screen flex-col bg-midnight text-warm-white",
-              !isWatchPage && "cv-pb-bottom-nav"
+              !isWatchPage && !isProviderWatchPage && "cv-pb-bottom-nav"
             )}
           >
-            <OfflineBanner />
-            <SiteHeader />
-            <AnnouncementBanner />
-            <main className={isWatchPage ? "min-w-0" : "min-w-0 flex-1"}>
+            {!isProviderWatchPage && (
+              <>
+                <OfflineBanner />
+                <SiteHeader />
+                <AnnouncementBanner />
+              </>
+            )}
+            <main
+              className={
+                isWatchPage || isProviderWatchPage
+                  ? "min-w-0 flex-1"
+                  : "min-w-0 flex-1"
+              }
+            >
               {children}
             </main>
-            <SiteFooter />
-            <MobileBottomNav />
-            <TelegramJoinModal />
+            {!isProviderWatchPage && (
+              <>
+                <SiteFooter />
+                <MobileBottomNav />
+                <TelegramJoinModal />
+              </>
+            )}
           </div>
         </GuestLibraryProvider>
       </ToastProvider>

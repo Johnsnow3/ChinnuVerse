@@ -39,8 +39,11 @@ function MobileBottomNavInner() {
   const searchParams = useSearchParams();
   const activeCategory = (searchParams.get("category") || "").toLowerCase();
 
-  // Never cover dedicated VOD player controls on /watch routes
-  if (pathname?.startsWith("/watch/")) {
+  // Never cover dedicated VOD player or streaming partner player controls
+  if (
+    pathname?.startsWith("/watch/") ||
+    /^\/providers\/[^/]+\/watch(?:\/|$)/.test(pathname || "")
+  ) {
     return null;
   }
 
