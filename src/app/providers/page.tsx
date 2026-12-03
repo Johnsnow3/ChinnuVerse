@@ -13,24 +13,65 @@ import {
   type StreamingShelfWithPosts,
 } from "@/features/provider-streaming/components/StreamingProviderHubClient";
 import type { ProviderDirectoryItem } from "@/features/provider-streaming/types";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
 const INITIAL_SSR_SHELF_LIMIT = 2;
 
-export const metadata: Metadata = {
-  title: "OTT — Netflix, Disney+, Prime Video | ChinnuVerse",
+export const metadata: Metadata = buildShareMetadata({
+  title: "OTT Hub — Netflix, Disney+, Prime Video",
   description:
-    "Explore Netflix, Disney+, and Prime Video catalogues on ChinnuVerse.",
-};
+    "Browse and explore content from Netflix, Disney+, Prime Video and more on ChinnuVerse.",
+  canonicalPath: "/providers",
+  ogType: "website",
+  badge: "OTT Hub",
+  imageType: "ott",
+});
 
 export default async function StreamingProvidersHubPage() {
   const registered = listRegisteredProviders();
   const initialProvider = registered[0]!;
 
-  // Only block SSR on lightweight directory checks + top 2 shelves of the active default tab;
-  // additional shelves & secondary provider tabs load progressively on the client.
-  const [directory, initialSection] = await Promise.all([
+  const secondaryProviders = registered.slice(1);
+
+  const loadSecondaryPreviewWithBudget = async (
+    entry: (typeof registered)[number]
+  ): Promise<StreamingProviderSectionData | null> => {
+    const budget = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 1600)
+    );
+    const work = (async (): Promise<StreamingProviderSectionData | null> => {
+      try {
+        const catalog = await getStreamingProviderCatalog(entry.providerId);
+        const firstShelf = catalog[0];
+        if (!firstShelf) return { providerId: entry.providerId, shelves: [] };
+        const items = await getStreamingProviderPosts({
+          provider: entry.providerId,
+          filter: firstShelf.filter,
+          page: 1,
+        });
+        return {
+          providerId: entry.providerId,
+          shelves: [
+            { shelf: firstShelf, items },
+            ...catalog.slice(1).map((shelf) => ({
+              shelf,
+              items: [],
+              deferred: true,
+            })),
+          ],
+        };
+      } catch {
+        return null;
+      }
+    })();
+    return Promise.race([work, budget]);
+  };
+
+  // Only block SSR on lightweight directory checks + top 2 shelves of the primary tab,
+  // plus a capped non-blocking race for secondary provider hero/trending previews.
+  const [directory, initialSection, ...secondarySections] = await Promise.all([
     Promise.all(
       registered.map(async (entry): Promise<ProviderDirectoryItem> => {
         const [infoRes, statusRes] = await Promise.allSettled([
@@ -106,12 +147,20 @@ export default async function StreamingProvidersHubPage() {
         };
       }
     })(),
+    ...secondaryProviders.map((entry) => loadSecondaryPreviewWithBudget(entry)),
   ]);
+
+  const initialSections = [
+    initialSection,
+    ...secondarySections.filter(
+      (s): s is StreamingProviderSectionData => Boolean(s)
+    ),
+  ];
 
   return (
     <StreamingProviderHubClient
       directory={directory}
-      initialSections={[initialSection]}
+      initialSections={initialSections}
     />
   );
 }

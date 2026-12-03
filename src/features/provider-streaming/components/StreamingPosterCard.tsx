@@ -6,11 +6,13 @@ import { Film } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { StreamingPostItem, StreamingProviderId } from "../types";
 import { buildProviderTitleHref } from "../utils/route-builders";
+import { OttBrandLogo } from "./OttBrandLogo";
 
 export interface StreamingPosterCardProps {
   providerId: StreamingProviderId;
   item: StreamingPostItem;
   defaultAspect?: "poster" | "landscape";
+  showProviderBadge?: boolean;
   className?: string;
 }
 
@@ -18,6 +20,7 @@ export const StreamingPosterCard = React.memo(function StreamingPosterCard({
   providerId,
   item,
   defaultAspect = "poster",
+  showProviderBadge = false,
   className,
 }: StreamingPosterCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -67,6 +70,16 @@ export const StreamingPosterCard = React.memo(function StreamingPosterCard({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
         />
+
+        {showProviderBadge && (
+          <span className="pointer-events-none absolute left-2 top-2 inline-flex h-6 items-center justify-center rounded-md border border-white/15 bg-midnight/85 px-1.5 backdrop-blur-sm shadow">
+            <OttBrandLogo
+              providerId={providerId}
+              variant="badge"
+              className={providerId === "NetflixMirror" ? "h-4 w-4" : ""}
+            />
+          </span>
+        )}
 
         {badgeText && (
           <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-cinema-red px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white shadow">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { BRAND, getPublicAppUrl } from "@/lib/env.public";
+import { BRAND } from "@/lib/env.public";
+import { buildShareMetadata, getCanonicalSiteUrl } from "@/lib/seo/metadata";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
@@ -20,8 +21,15 @@ const inter = localFont({
   display: "swap",
 });
 
+const defaultShareMeta = buildShareMetadata({
+  title: `${BRAND.name} — ${BRAND.tagline}`,
+  description: BRAND.productPromise,
+  canonicalPath: "/",
+  imageType: "home",
+});
+
 export const metadata: Metadata = {
-  metadataBase: new URL(getPublicAppUrl()),
+  metadataBase: new URL(getCanonicalSiteUrl()),
   title: {
     default: `${BRAND.name} — ${BRAND.tagline}`,
     template: `%s · ${BRAND.name}`,
@@ -39,12 +47,8 @@ export const metadata: Metadata = {
       { url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
-  openGraph: {
-    title: `${BRAND.name} — ${BRAND.tagline}`,
-    description: BRAND.productPromise,
-    siteName: BRAND.name,
-    type: "website",
-  },
+  openGraph: defaultShareMeta.openGraph,
+  twitter: defaultShareMeta.twitter,
 };
 
 export const viewport: Viewport = {

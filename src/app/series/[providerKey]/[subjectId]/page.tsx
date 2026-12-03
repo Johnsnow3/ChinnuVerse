@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getMovieProviderService } from "@/lib/providers/service";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 import { TitleDetailHero } from "@/components/detail/TitleDetailHero";
 import { CastAndCrewStrip } from "@/components/detail/CastAndCrewStrip";
 import { SeriesSeasonsPanel } from "@/components/detail/SeriesSeasonsPanel";
@@ -26,18 +27,30 @@ export async function generateMetadata({
 
   try {
     const details = await getMovieProviderService().getDetails(subjectId);
-    return {
-      title: details.year ? `${details.title} (${details.year})` : details.title,
+    const formattedTitle = details.year
+      ? `${details.title} (${details.year})`
+      : details.title;
+    return buildShareMetadata({
+      title: formattedTitle,
       description:
-        details.overview || `Browse seasons and episodes for ${details.title} on ChinnuVerse.`,
-      openGraph: {
-        title: details.title,
-        description: details.overview || undefined,
-        images: details.backdropUrl || details.posterUrl ? [details.backdropUrl || details.posterUrl!] : undefined,
-      },
-    };
+        details.overview ||
+        `Browse seasons and episodes for ${details.title} on ChinnuVerse.`,
+      canonicalPath: `/series/jsmoviebox/${encodeURIComponent(details.subjectId)}`,
+      ogType: "video.tv_show",
+      badge: "TV Series",
+      year: details.year,
+      rating: details.rating,
+      artworkUrl: details.posterUrl || details.backdropUrl,
+      imageType: "series",
+    });
   } catch {
-    return { title: "Series Details" };
+    return buildShareMetadata({
+      title: "Series Details",
+      description: "Browse TV series seasons and episodes on ChinnuVerse.",
+      canonicalPath: `/series/jsmoviebox/${encodeURIComponent(subjectId)}`,
+      ogType: "video.tv_show",
+      imageType: "series",
+    });
   }
 }
 
@@ -109,6 +122,7 @@ export default async function SeriesDetailPage({
           title="More Like This"
           subtitle="Recommended series and titles"
           items={recommendations}
+          seeAllHref="/discover?type=series"
         />
       )}
     </div>

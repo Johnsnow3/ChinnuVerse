@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -24,10 +24,13 @@ import {
   X,
 } from "lucide-react";
 import { ChinnuVerseLogo } from "@/components/brand/ChinnuVerseLogo";
+import { getTitleDetailHref } from "@/components/cinema/PosterCard";
 import { CommandSearchModal } from "@/components/layout/CommandSearchModal";
+import { GlobalSearchDropdown } from "@/components/layout/GlobalSearchDropdown";
 import { useGuestLibrary } from "@/components/providers/GuestLibraryProvider";
 import { BRAND } from "@/lib/env.public";
 import { cn } from "@/lib/utils";
+import type { SearchSuggestionItem } from "@/types/provider";
 
 interface NavItem {
   href: string;
@@ -214,7 +217,17 @@ export function SiteHeader() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<SearchSuggestionItem[]>([]);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+  const [suggestActiveIdx, setSuggestActiveIdx] = useState(-1);
+  const [suggestNonce, setSuggestNonce] = useState(0);
+  const [searchPlaceholder, setSearchPlaceholder] = useState("Search");
 
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const suggestCacheRef = useRef<Map<string, SearchSuggestionItem[]>>(new Map());
+  const suggestAbortRef = useRef<AbortController | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseButtonRef = useRef<HTMLButtonElement>(null);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
@@ -291,15 +304,135 @@ export function SiteHeader() {
     };
   }, [drawerOpen]);
 
-  // Close mobile drawer on route change
+  // Close mobile drawer & search dropdown on route change
   useEffect(() => {
     setDrawerOpen(false);
+    setDropdownOpen(false);
+    setSuggestActiveIdx(-1);
   }, [pathname]);
+
+  // Responsive search placeholder so mobile avoids mid-word clipping while desktop matches reference
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 640px)");
+    const sync = () => {
+      setSearchPlaceholder(
+        mq.matches ? "Search movies, series, OTT..." : "Search"
+      );
+    };
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+
+  // Outside tap / click closes search dropdown without interfering with internal clicks
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+        setSuggestActiveIdx(-1);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [dropdownOpen]);
+
+  // Debounced live header suggestions (280ms, min 2 chars, AbortController + Map cache)
+  useEffect(() => {
+    const trimmed = headerQuery.trim();
+    if (trimmed.length < 2) {
+      suggestAbortRef.current?.abort();
+      setSuggestions([]);
+      setSuggestLoading(false);
+      setSuggestError(null);
+      setSuggestActiveIdx(-1);
+      return;
+    }
+
+    const cacheKey = trimmed.toLowerCase();
+    const cached = suggestCacheRef.current.get(cacheKey);
+    if (cached && suggestNonce === 0) {
+      setSuggestions(cached);
+      setSuggestLoading(false);
+      setSuggestError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    suggestAbortRef.current?.abort();
+    suggestAbortRef.current = controller;
+    setSuggestLoading(true);
+    setSuggestError(null);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/catalog/suggestions?q=${encodeURIComponent(trimmed)}&perPage=6&rich=1`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) {
+          throw new Error("Could not load suggestions");
+        }
+        const data = (await res.json()) as { items?: SearchSuggestionItem[] };
+        if (controller.signal.aborted) return;
+        const nextItems = Array.isArray(data.items) ? data.items.slice(0, 6) : [];
+        if (suggestCacheRef.current.size >= 30) {
+          const oldest = suggestCacheRef.current.keys().next().value;
+          if (oldest) suggestCacheRef.current.delete(oldest);
+        }
+        suggestCacheRef.current.set(cacheKey, nextItems);
+        setSuggestions(nextItems);
+        setSuggestActiveIdx(-1);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          setSuggestError("Unable to load suggestions right now.");
+          setSuggestions([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setSuggestLoading(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [headerQuery, suggestNonce]);
+
+  const navigateSuggestion = useCallback(
+    (href: string) => {
+      setDropdownOpen(false);
+      setSuggestActiveIdx(-1);
+      router.push(href);
+    },
+    [router]
+  );
 
   const submitHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = headerQuery.trim();
+    if (
+      dropdownOpen &&
+      suggestActiveIdx >= 0 &&
+      suggestActiveIdx < suggestions.length
+    ) {
+      const picked = suggestions[suggestActiveIdx]!;
+      const href = picked.subject
+        ? getTitleDetailHref(picked.subject)
+        : `/search?q=${encodeURIComponent(picked.word)}`;
+      navigateSuggestion(href);
+      return;
+    }
     if (q) {
+      setDropdownOpen(false);
+      setSuggestActiveIdx(-1);
       router.push(`/search?q=${encodeURIComponent(q)}`);
     } else {
       setSearchOpen(true);
@@ -341,40 +474,109 @@ export function SiteHeader() {
             </Suspense>
           </div>
 
-          {/* Center/Right: Pill search bar (matches reference screenshots across mobile & desktop) + account actions */}
+          {/* Center/Right: Pill search bar + anchored live suggestions dropdown + account actions */}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
-            <form
-              onSubmit={submitHeaderSearch}
-              role="search"
-              aria-label="Global title search"
-              className="flex h-9 sm:h-10 min-w-0 flex-1 max-w-[130px] min-[360px]:max-w-[165px] min-[410px]:max-w-[230px] sm:max-w-[290px] xl:max-w-[330px] items-center gap-1 rounded-full border border-border-strong bg-charcoal/95 pl-2.5 pr-1 sm:pl-3.5 transition-colors focus-within:border-cinema-red"
+            <div
+              ref={searchContainerRef}
+              className="relative flex min-w-0 flex-1 max-w-[130px] min-[360px]:max-w-[165px] min-[410px]:max-w-[230px] sm:max-w-[300px] xl:max-w-[350px]"
             >
-              <input
-                type="search"
-                value={headerQuery}
-                onChange={(e) => setHeaderQuery(e.target.value)}
-                placeholder="Search"
-                aria-label="Search movies, series, and channels"
-                className="h-full min-w-0 w-0 flex-1 bg-transparent text-xs sm:text-sm text-warm-white placeholder:text-muted-2 focus:outline-none"
-              />
-              {headerQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear search query"
-                  onClick={() => setHeaderQuery("")}
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-warm-white cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-              <button
-                type="submit"
-                aria-label="Submit search"
-                className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-cinema-red text-white shadow-sm transition-colors hover:bg-cinema-red-hover cursor-pointer"
+              <form
+                onSubmit={submitHeaderSearch}
+                role="search"
+                aria-label="Global title search"
+                className="flex h-9 sm:h-10 w-full min-w-0 items-center gap-1 rounded-full border border-border-strong bg-charcoal/95 pl-2.5 pr-1 sm:pl-3.5 transition-colors focus-within:border-cinema-red"
               >
-                <Search className="h-3.5 w-3.5" />
-              </button>
-            </form>
+                <input
+                  type="search"
+                  role="combobox"
+                  aria-expanded={dropdownOpen && headerQuery.trim().length >= 2}
+                  aria-controls="header-live-suggestions"
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    dropdownOpen && suggestActiveIdx >= 0 && suggestActiveIdx < suggestions.length
+                      ? `header-live-suggestions-opt-${suggestActiveIdx}`
+                      : undefined
+                  }
+                  value={headerQuery}
+                  onFocus={() => {
+                    if (headerQuery.trim().length >= 2) setDropdownOpen(true);
+                  }}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setHeaderQuery(nextVal);
+                    setSuggestNonce(0);
+                    setDropdownOpen(nextVal.trim().length >= 2);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      if (dropdownOpen) {
+                        e.preventDefault();
+                        setDropdownOpen(false);
+                        setSuggestActiveIdx(-1);
+                      }
+                      return;
+                    }
+                    if (!dropdownOpen) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const maxIdx = suggestions.length > 0 ? suggestions.length : 0;
+                      setSuggestActiveIdx((prev) => (prev < maxIdx ? prev + 1 : 0));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const maxIdx = suggestions.length > 0 ? suggestions.length : 0;
+                      setSuggestActiveIdx((prev) => (prev > 0 ? prev - 1 : maxIdx));
+                    }
+                  }}
+                  placeholder={searchPlaceholder}
+                  aria-label="Search movies, series, and channels"
+                  className="h-full min-w-0 w-0 flex-1 bg-transparent text-xs sm:text-sm text-warm-white placeholder:text-muted-2 focus:outline-none"
+                />
+                {headerQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search query"
+                    onClick={() => {
+                      suggestAbortRef.current?.abort();
+                      setHeaderQuery("");
+                      setSuggestions([]);
+                      setDropdownOpen(false);
+                      setSuggestActiveIdx(-1);
+                    }}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-warm-white cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  aria-label="Submit search"
+                  className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-cinema-red text-white shadow-sm transition-colors hover:bg-cinema-red-hover cursor-pointer"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </button>
+              </form>
+
+              <GlobalSearchDropdown
+                id="header-live-suggestions"
+                query={headerQuery}
+                open={dropdownOpen}
+                loading={suggestLoading}
+                error={suggestError}
+                items={suggestions}
+                activeIndex={suggestActiveIdx}
+                onActiveIndexChange={setSuggestActiveIdx}
+                onSelectHref={navigateSuggestion}
+                onRetry={() => {
+                  suggestCacheRef.current.delete(headerQuery.trim().toLowerCase());
+                  setSuggestNonce((n) => n + 1);
+                }}
+                onSeeAll={() =>
+                  navigateSuggestion(
+                    `/search?q=${encodeURIComponent(headerQuery.trim())}`
+                  )
+                }
+              />
+            </div>
 
             {/* Quick Command Search Palette shortcut (desktop) */}
             <button

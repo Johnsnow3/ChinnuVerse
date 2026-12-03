@@ -176,6 +176,11 @@ export function saveStreamingProgress(params: {
   return nextEntry;
 }
 
+export function removeStreamingProgress(key: string): void {
+  const next = readAllStreamingProgress().filter((entry) => entry.key !== key);
+  safeWriteJson(STREAMING_PROGRESS_KEY, next);
+}
+
 export function readStreamingPreferences(): StreamingPlayerPreferences {
   const parsed = safeReadJson<Partial<StreamingPlayerPreferences>>(
     STREAMING_PREFS_KEY,

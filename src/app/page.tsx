@@ -1,8 +1,11 @@
 import React from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Radio, Trophy, ArrowRight } from "lucide-react";
 import { getMovieProviderService } from "@/lib/providers/service";
 import { deduplicateCards } from "@/lib/providers/normalizer";
+import { BRAND } from "@/lib/env.public";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 import { HeroSpotlight } from "@/components/home/HeroSpotlight";
 import { HomeSearchSpotlight } from "@/components/home/HomeSearchSpotlight";
 import { PersonalHomeRails } from "@/components/home/PersonalHomeRails";
@@ -13,6 +16,17 @@ import { ErrorState } from "@/components/ui/StateViews";
 import { getPublishedCollections } from "@/lib/site/config";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildShareMetadata({
+    title: `${BRAND.name} — ${BRAND.tagline}`,
+    description: BRAND.productPromise,
+    canonicalPath: "/",
+    ogType: "website",
+    badge: "Cinema Hub",
+    imageType: "home",
+  });
+}
 
 export default async function HomePage() {
   const service = getMovieProviderService();

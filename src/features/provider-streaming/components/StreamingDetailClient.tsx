@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
+import { ShareRow } from "@/components/detail/ShareRow";
 import type {
   NormalizedStreamingServer,
   NormalizedStreamingSubtitle,
@@ -30,6 +31,7 @@ import type {
 import {
   buildProviderHref,
   buildProviderSearchHref,
+  buildProviderTitleHref,
   buildProviderWatchHref,
   formatRemainingDuration,
 } from "../utils/route-builders";
@@ -448,6 +450,12 @@ export function StreamingDetailClient({
               No playable episodes or direct streams returned for this title.
             </div>
           )}
+
+          <ShareRow
+            title={meta.title}
+            canonicalPath={buildProviderTitleHref(providerId, metaLink)}
+            description={meta.synopsis}
+          />
 
           {/* Movie Direct Source Row when non-episodic */}
           {seasonEntries.length === 0 && directEntries[0] && (

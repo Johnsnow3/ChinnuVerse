@@ -267,7 +267,7 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
       data-orientation-status={player.orientationStatus}
       data-layout-mode={isPortraitFallback ? "portrait-fallback" : "landscape"}
       className={cn(
-        "relative flex w-full select-none flex-col bg-black text-white",
+        "relative flex w-full overscroll-none touch-manipulation select-none flex-col bg-black text-white",
         isPortraitFallback
           ? "min-h-dvh justify-between overflow-x-clip pt-[env(safe-area-inset-top)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           : "h-dvh justify-center overflow-hidden"
@@ -418,26 +418,33 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
 
       {/* Concise Landscape Hint & Action when orientation lock is unavailable or rejected in mobile portrait */}
       {isPortraitFallback && !hintDismissed && !activeError && (
-        <div className="mx-3 mt-2 flex items-center justify-between gap-2.5 rounded-xl border border-white/12 bg-[#141418] px-3 py-2 text-xs text-white/85">
-          <div className="flex min-w-0 items-center gap-2">
-            <Smartphone className="h-4 w-4 shrink-0 rotate-90 text-[#E8C4CC]" />
-            <span className="truncate">
-              Rotate your device for full-screen landscape playback
+        <div
+          role="status"
+          className="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/12 bg-[#141418] px-3 py-2.5 text-xs text-white/90"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Smartphone
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 rotate-90 text-cinema-red"
+            />
+            <span className="leading-snug">
+              Rotate your device for the best full-screen experience
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
+              aria-label="Enter landscape fullscreen"
               onClick={() => void player.enterLandscapeFullscreen()}
-              className="rounded-full bg-[#E8C4CC] px-3 py-1 text-[11px] font-bold text-[#171014] cursor-pointer"
+              className="rounded-full bg-cinema-red px-3.5 py-1.5 text-[11px] font-bold text-white shadow-[var(--cv-shadow-red-glow)] hover:bg-cinema-red-hover cursor-pointer"
             >
               Landscape
             </button>
             <button
               type="button"
-              aria-label="Dismiss rotate hint"
+              aria-label="Dismiss orientation hint"
               onClick={() => setHintDismissed(true)}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -553,8 +560,8 @@ export function ProviderPlayerShell(props: ProviderPlayerShellProps) {
             </span>
           </div>
 
-          {/* Control Bar Actions Row matching n1.jpg */}
-          <div className="flex flex-wrap items-center justify-around gap-1 sm:gap-4 pt-0.5 text-xs text-white/90">
+          {/* Control Bar Actions Row matching n1.jpg with balanced 3x2 wrapping on narrow portrait */}
+          <div className="grid grid-cols-3 gap-1 pt-0.5 text-[11px] text-white/90 sm:flex sm:flex-wrap sm:items-center sm:justify-around sm:gap-4 sm:text-xs">
             <button
               type="button"
               aria-label="Audio tracks"

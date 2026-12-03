@@ -10,8 +10,9 @@ import {
   getProviderRegistryEntry,
   resolveAllowedProviderId,
 } from "@/features/provider-streaming/server/registry";
-import { buildProviderHref } from "@/features/provider-streaming/utils/route-builders";
+import { buildProviderHref, buildProviderTitleHref } from "@/features/provider-streaming/utils/route-builders";
 import { StreamingDetailClient } from "@/features/provider-streaming/components/StreamingDetailClient";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -23,17 +24,31 @@ export async function generateMetadata(props: {
   const sp = await props.searchParams;
   const providerId = resolveAllowedProviderId(provider);
   const link = (sp.link ?? "").trim();
-  if (!providerId || !link) return { title: "Title Details | ChinnuVerse" };
+  if (!providerId || !link) return { title: "Title Details" };
 
   const entry = getProviderRegistryEntry(providerId);
+  const canonicalPath = buildProviderTitleHref(providerId, link);
   try {
     const meta = await getStreamingTitleMeta({ provider: providerId, link });
-    return {
-      title: `${meta.title} · ${entry.displayName} | ChinnuVerse`,
-      description: meta.synopsis || undefined,
-    };
+    return buildShareMetadata({
+      title: `${meta.title} · ${entry.displayName}`,
+      description:
+        meta.synopsis ||
+        `Stream ${meta.title} via ${entry.displayName} on ChinnuVerse.`,
+      canonicalPath,
+      ogType: meta.type === "series" ? "video.tv_show" : "video.movie",
+      badge: entry.displayName,
+      artworkUrl: meta.poster || meta.image,
+      imageType: meta.type === "series" ? "series" : "movie",
+    });
   } catch {
-    return { title: `${entry.displayName} Title | ChinnuVerse` };
+    return buildShareMetadata({
+      title: `${entry.displayName} Title`,
+      description: `Browse and stream ${entry.displayName} titles on ChinnuVerse.`,
+      canonicalPath,
+      badge: entry.displayName,
+      imageType: "ott",
+    });
   }
 }
 

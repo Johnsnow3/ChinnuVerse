@@ -27,8 +27,19 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("hls.js", () => {
   class MockHls {
+    static Events = {
+      MANIFEST_PARSED: "hlsManifestParsed",
+      AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
+      AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
+      LEVEL_SWITCHED: "hlsLevelSwitched",
+      ERROR: "hlsError",
+    };
+    static ErrorTypes = {
+      NETWORK_ERROR: "networkError",
+      MEDIA_ERROR: "mediaError",
+    };
     static isSupported() {
-      return false;
+      return true;
     }
     loadSource() {}
     attachMedia() {}
@@ -192,10 +203,12 @@ describe("OTT UI Cleanups & Landscape-First Player", () => {
       />
     );
 
-    expect(rtlScreen.getByRole("heading", { name: "OTT" })).toBeTruthy();
-    expect(rtlScreen.getByText("Netflix")).toBeTruthy();
-    expect(rtlScreen.getByText("Disney+")).toBeTruthy();
-    expect(rtlScreen.getByText("Prime Video")).toBeTruthy();
+    expect(
+      rtlScreen.getByRole("heading", { name: /All Your.*OTT in One Place/i })
+    ).toBeTruthy();
+    expect(rtlScreen.getAllByText("Netflix").length).toBeGreaterThanOrEqual(1);
+    expect(rtlScreen.getAllByText("Disney+").length).toBeGreaterThanOrEqual(1);
+    expect(rtlScreen.getAllByText("Prime Video").length).toBeGreaterThanOrEqual(1);
     expect(rtlScreen.queryByText(/Operational/i)).toBeNull();
     expect(rtlScreen.queryByText(/Untested/i)).toBeNull();
     expect(rtlScreen.queryByText(/NetflixMirror/i)).toBeNull();
@@ -299,24 +312,37 @@ describe("OTT UI Cleanups & Landscape-First Player", () => {
     await waitFor(() => {
       expect(stage.getAttribute("data-orientation-status")).toBe("rejected");
       expect(stage.getAttribute("data-layout-mode")).toBe("portrait-fallback");
+      expect(rtlScreen.queryByText(/Resolving/i)).toBeNull();
+      expect(
+        rtlScreen.getByText("Rotate your device for the best full-screen experience")
+      ).toBeTruthy();
     });
 
-    const landscapeBtn = rtlScreen.getByRole("button", {
-      name: /Landscape/i,
+    // Dismiss button hides orientation hint for the session
+    const dismissBtn = rtlScreen.getByRole("button", {
+      name: "Dismiss orientation hint",
     });
-    fireEvent.click(landscapeBtn);
+    fireEvent.click(dismissBtn);
+    expect(
+      rtlScreen.queryByText("Rotate your device for the best full-screen experience")
+    ).toBeNull();
+    expect(
+      rtlScreen.queryByRole("button", { name: "Enter landscape fullscreen" })
+    ).toBeNull();
+
+    // Clicking Play on mobile portrait attempts fullscreen + landscape lock inside gesture
+    const videoEl = stage.querySelector("video") as HTMLVideoElement;
+    videoEl.play = vi.fn().mockRejectedValue(new Error("Autoplay blocked"));
+    fireEvent.canPlay(videoEl);
+
+    const playBtn = await rtlScreen.findByRole("button", { name: "Play" });
+    fireEvent.click(playBtn);
 
     await waitFor(() => {
       expect(requestFsMock).toHaveBeenCalled();
       expect(stage.getAttribute("data-orientation-status")).toBe("locked");
+      expect(stage.getAttribute("data-layout-mode")).toBe("landscape");
     });
-
-    const dismissBtn = rtlScreen.queryByRole("button", {
-      name: /Dismiss/i,
-    });
-    if (dismissBtn) {
-      fireEvent.click(dismissBtn);
-    }
 
     fireEvent.click(rtlScreen.getByRole("button", { name: "Back" }));
     expect(unlockMock).toHaveBeenCalled();

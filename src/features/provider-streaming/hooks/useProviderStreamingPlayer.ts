@@ -114,6 +114,7 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
   const autoHideTimerRef = useRef<number | null>(null);
   const orientationLockedRef = useRef(false);
   const orientationAttemptedForPlayRef = useRef(false);
+  const autoFullscreenTriedRef = useRef(false);
 
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
@@ -432,7 +433,7 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     const onCanPlay = () => {
       setBuffering(false);
       applyPendingSeekAndRate();
-      void video.play().catch(() => {
+      void Promise.resolve(video.play()).catch(() => {
         // Browser autoplay blocked cleanly -> user can tap Play
       });
     };
@@ -706,6 +707,20 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, [restoreOrientation]);
 
+  // Lock page scrolling strictly while OTT player is active in fullscreen; restore immediately on exit
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (!isFullscreen) {
+      document.body.style.overflow = "";
+      return;
+    }
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isFullscreen]);
+
   // Controls inactivity timer
   const resetControlsTimer = useCallback(() => {
     if (autoHideTimerRef.current) {
@@ -726,18 +741,49 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     };
   }, [resetControlsTimer, controlsVisible]);
 
+  const enterLandscapeFullscreen = useCallback(async () => {
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
+
+    try {
+      if (el && typeof el.requestFullscreen === "function") {
+        await el.requestFullscreen();
+      } else if (el && typeof el.webkitRequestFullscreen === "function") {
+        await el.webkitRequestFullscreen();
+      } else if (video && typeof video.webkitEnterFullscreen === "function") {
+        video.webkitEnterFullscreen();
+      }
+    } catch {
+      // Browser may deny programmatic fullscreen without native entitlement
+    }
+    await attemptLandscapeLock();
+  }, [attemptLandscapeLock]);
+
   // Actions
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
-      void v.play().catch(() => {});
+      if (
+        !autoFullscreenTriedRef.current &&
+        isMobileTouchViewport() &&
+        isPortraitViewport() &&
+        !document.fullscreenElement
+      ) {
+        autoFullscreenTriedRef.current = true;
+        void enterLandscapeFullscreen();
+      }
+      void Promise.resolve(v.play()).catch(() => {});
     } else {
       v.pause();
     }
     setControlsVisible(true);
     resetControlsTimer();
-  }, [resetControlsTimer]);
+  }, [enterLandscapeFullscreen, resetControlsTimer]);
 
   const seekBy = useCallback(
     (deltaSec: number) => {
@@ -836,28 +882,6 @@ export function useProviderStreamingPlayer(params: UseProviderPlayerParams) {
     setFitMode(next);
     updateStreamingPreferences({ fitMode: next });
   }, [fitMode]);
-
-  const enterLandscapeFullscreen = useCallback(async () => {
-    const el = containerRef.current as
-      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
-      | null;
-    const video = videoRef.current as
-      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
-      | null;
-
-    try {
-      if (el && typeof el.requestFullscreen === "function") {
-        await el.requestFullscreen();
-      } else if (el && typeof el.webkitRequestFullscreen === "function") {
-        await el.webkitRequestFullscreen();
-      } else if (video && typeof video.webkitEnterFullscreen === "function") {
-        video.webkitEnterFullscreen();
-      }
-    } catch {
-      // Browser may deny programmatic fullscreen without native entitlement
-    }
-    await attemptLandscapeLock();
-  }, [attemptLandscapeLock]);
 
   const toggleFullscreen = useCallback(async () => {
     const el = containerRef.current as

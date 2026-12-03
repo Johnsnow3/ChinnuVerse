@@ -19,6 +19,10 @@
   --cv-cinema-red-hover: #DE2739;
   --cv-gold: #E8B65A;
 
+  --cv-netflix: #E50914;
+  --cv-disney: #1E88E5;
+  --cv-prime: #00A8E1;
+
   --cv-success: #5EBE86;
   --cv-warning: #E8B65A;
   --cv-error: #E5535B;
@@ -97,6 +101,13 @@
   scrollbar-width: none;
 }
 
+/* Hide browser-native clear button so search inputs show a single custom Clear button */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* Atmospheric hero vignette (desktop + mobile legibility into Midnight base) */
 .cv-hero-scrim {
   background:
@@ -134,7 +145,34 @@
   contain-intrinsic-size: 0 340px;
 }
 
+@keyframes cv-marquee-x {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.cv-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: cv-marquee-x var(--cv-marquee-duration, 36s) linear infinite;
+}
+
+.cv-marquee-viewport:hover .cv-marquee-track,
+.cv-marquee-viewport:focus-within .cv-marquee-track,
+.cv-marquee-track[data-paused="true"] {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cv-marquee-track {
+    animation: none !important;
+    transform: none !important;
+    width: auto;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

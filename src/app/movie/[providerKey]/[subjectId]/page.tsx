@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getMovieProviderService } from "@/lib/providers/service";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 import { TitleDetailHero } from "@/components/detail/TitleDetailHero";
 import { CastAndCrewStrip } from "@/components/detail/CastAndCrewStrip";
 import { MovieMediaAvailability } from "@/components/detail/MovieMediaAvailability";
@@ -27,17 +28,29 @@ export async function generateMetadata({
 
   try {
     const details = await getMovieProviderService().getDetails(subjectId);
-    return {
-      title: details.year ? `${details.title} (${details.year})` : details.title,
-      description: details.overview || `Watch and explore ${details.title} on ChinnuVerse.`,
-      openGraph: {
-        title: details.title,
-        description: details.overview || undefined,
-        images: details.backdropUrl || details.posterUrl ? [details.backdropUrl || details.posterUrl!] : undefined,
-      },
-    };
+    const formattedTitle = details.year
+      ? `${details.title} (${details.year})`
+      : details.title;
+    return buildShareMetadata({
+      title: formattedTitle,
+      description:
+        details.overview || `Watch and explore ${details.title} on ChinnuVerse.`,
+      canonicalPath: `/movie/jsmoviebox/${encodeURIComponent(details.subjectId)}`,
+      ogType: "video.movie",
+      badge: "Movie",
+      year: details.year,
+      rating: details.rating,
+      artworkUrl: details.posterUrl || details.backdropUrl,
+      imageType: "movie",
+    });
   } catch {
-    return { title: "Movie Details" };
+    return buildShareMetadata({
+      title: "Movie Details",
+      description: "Explore movies and streaming details on ChinnuVerse.",
+      canonicalPath: `/movie/jsmoviebox/${encodeURIComponent(subjectId)}`,
+      ogType: "video.movie",
+      imageType: "movie",
+    });
   }
 }
 
@@ -113,6 +126,7 @@ export default async function MovieDetailPage({
           title="More Like This"
           subtitle="Recommended movies and titles"
           items={recommendations}
+          seeAllHref="/discover?type=movie"
         />
       )}
     </div>

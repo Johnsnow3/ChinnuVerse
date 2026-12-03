@@ -13,6 +13,7 @@ import {
   resolveAllowedProviderId,
 } from "@/features/provider-streaming/server/registry";
 import { StreamingProviderPageClient } from "@/features/provider-streaming/components/StreamingProviderPageClient";
+import { buildShareMetadata } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +22,16 @@ export async function generateMetadata(props: {
 }): Promise<Metadata> {
   const { provider } = await props.params;
   const providerId = resolveAllowedProviderId(provider);
-  if (!providerId) return { title: "Provider Not Found | ChinnuVerse" };
+  if (!providerId) return { title: "Provider Not Found" };
   const entry = getProviderRegistryEntry(providerId);
-  return {
-    title: `${entry.displayName} — OTT | ChinnuVerse`,
+  return buildShareMetadata({
+    title: `${entry.displayName} — OTT`,
     description: `Browse ${entry.displayName} catalogue and watch on ChinnuVerse.`,
-  };
+    canonicalPath: `/providers/${encodeURIComponent(entry.providerId)}`,
+    ogType: "website",
+    badge: entry.displayName,
+    imageType: "ott",
+  });
 }
 
 export default async function StreamingProviderPage(props: {
