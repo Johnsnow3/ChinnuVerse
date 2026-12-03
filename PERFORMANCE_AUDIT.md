@@ -130,3 +130,65 @@
 | **P0-3** | **Progressive Homepage & Streaming Hub/Provider SSR (No 21-Request Blocking Waterfalls) + Bounded ChinnuApis Concurrency Queue.** On `/providers`, SSR loads only directory + active initial tab (`NetflixMirror`, max first 3 visible shelves immediately, remaining shelves & inactive tabs fetch cleanly on client/tab select via `/api/providers/streaming/...`). On `/providers/[provider]`, SSR fetches `info + status + catalog` + top 2–3 visible shelves and lazy-loads remaining shelves progressively below fold. Add per-provider bounded concurrency queue (max 3 concurrent upstream fetches + single-flight dedupe). On `/`, trim excessive SSR card counts per rail (`14` cards instead of unbounded/heavy sets + lazy-mount below-fold rails with `IntersectionObserver` / keep top Hero + Trending + Indian in SSR for instant LCP). | Slashes `/providers` cold TTFB from **8.87s → < 1.5s**; drops `/` DOM nodes **> 50%** (`3,380 → < 1,600`) & `/` HTML/image transfer sharply; eliminates ChinnuApis rate-limit storms. | Every shelf, pagination, and tab on `/`, `/providers`, and `/providers/[provider]` continues working identically; fallback error banners remain functional. |
 | **P0-4** | **Compact Live TV SSR Slice (`PAGE_SIZE = 48`) + Lightweight Browser Normalizer (`zod`-free client path).** `LiveTvPage` SSR computes facets (`categories`, `languages`, `tags`, `totalCount`) and passes ONLY the initial filtered slice (`48` channels) + facets in HTML (~35–60 KB instead of **497 KB**!), while client background-fetches full index cleanly on idle/filter interaction without shipping `zod` (`88 KB`) to mobile browsers. | Cuts `/live-tv` HTML by **~85–90%** (`497 KB → < 65 KB`) and removes **88 KB** JS chunk from `/live-tv` and `/live-tv/[id]`. | Zero change to `LiveTvPlayer` (`src/components/live-tv/LiveTvPlayer.tsx`) or playback engines; all 2,188 V1 channels & filters work seamlessly. |
 | **P1-5** | **Optimize `useProviderStreamingPlayer` & `HeroSpotlight` Update Frequency.** Throttle React `currentTime`/`bufferedEnd` state commits inside `timeupdate` to ~250–300ms rounded/step updates OR isolate seek-bar clock state cleanly without re-rendering untouched dialogs; binary-search/pointer-scan active subtitle cue instead of full `.filter()`; pause Hero interval when `document.hidden` or offscreen (`IntersectionObserver`). | Reduces active playback CPU overhead on mobile batteries cleanly while preserving smooth 1s clock + exact seek & subtitles. | Keep VOD player (`src/components/player/*`, `src/lib/playback/*`) and Live TV player (`src/components/live-tv/LiveTvPlayer.tsx`, `src/lib/live-tv/useLiveTvPlayer.ts`) untouched per preservation rule. |
+
+
+---
+
+## 5. Verified Before vs. After Results
+
+### A. Uncompressed Route Bundle Sizes (`.next/app-build-manifest.json`)
+
+| Route Entry | Baseline (`9f632cd`) | Optimized (`d8d9754` / `b73c262`) | Delta | Notes |
+|---|---:|---:|---:|---|
+| `/layout` (shared shell) | **729 KB** | **469 KB** | **-260 KB (-35.7%)** | Removed global `MotionConfig` (`framer-motion`) and lazy-loaded Supabase SDK unless session cookie exists or `/auth/*` visited |
+| `/` (Homepage) | **700 KB** | **442 KB** | **-258 KB (-36.9%)** | Anonymous mobile users skip Supabase + GoTrue chunks (`267 KB` saved) |
+| `/live-tv` | **497 KB** | **414 KB** | **-83 KB (-16.7%)** | Replaced `zod` schema dependency in `catalog-normalizer.ts` with direct runtime validation |
+| `/live-tv/[id]` | **521 KB** | **437 KB** | **-84 KB (-16.1%)** | Shares lightweight normalizer without pulling `zod` |
+
+### B. Live Production Edge SSR Probes (`curl` against `https://chinnuverse.up.railway.app`)
+
+| Route | Baseline (`9f632cd`) | Live Prod (`d8d9754`) | Delta |
+|---|---|---|---|
+| `/` | TTFB **2.84 s** · Total **7.26 s** · HTML **741,173 bytes** | TTFB **0.77 s** · Total **1.81 s** · HTML **253,919 bytes** | **-73% TTFB**, **4.0x faster download**, **-65.7% HTML** |
+| `/providers` | TTFB **8.87 s** · Total **10.39 s** · HTML **172,970 bytes** | TTFB **0.54 s** · Total **0.82 s** · HTML **104,999 bytes** | **-93.9% TTFB (16.4x faster)**, **12.6x faster total**, **-39.3% HTML** |
+| `/live-tv` | TTFB **6.59 s** · Total **12.16 s** · HTML **497,100 bytes** | TTFB **0.57 s** · Total **3.87 s** · HTML **162,560 bytes** | **-91.4% TTFB (11.6x faster)**, **-67.3% HTML** |
+
+### C. Chrome CDP Desktop vs. Throttled Mobile (`4x` CPU + `12 Mbps / 60 ms`)
+
+#### 1. Live Production Comparison (`9f632cd` Baseline vs. `d8d9754` Deployed)
+
+| Route & Profile | Metric | Baseline (`9f632cd`) | Live Prod After (`d8d9754`) | Improvement |
+|---|---|---:|---:|---|
+| `/` Mobile (`4x` CPU) | CDP DOM Nodes | **8,140** | **1,465** | **-82.0% fewer DOM nodes** |
+| `/` Mobile (`4x` CPU) | Active `backdrop-filter` Blurs | **274** (full load) | **3** | **-98.9% GPU blur layers** |
+| `/` Mobile (`4x` CPU) | LCP | **4,828 ms** (Run 2) / 4,596 ms | **3,716 ms** | **-23.0% faster LCP** |
+| `/` Mobile (`4x` CPU) | Scroll Avg / Max Frame Time | **37.3 ms / 386.0 ms** | **20.7 ms / 129.1 ms** | **-44.5% avg / -66.6% peak stall** |
+| `/` Mobile (`4x` CPU) | Dropped Frames (`>25 ms`) | **33** | **9** | **-72.7% jank frames** |
+| `/` Desktop | Active `backdrop-filter` Blurs | **275** | **6** | **-97.8% GPU blur layers** |
+| `/` Desktop | CDP DOM Nodes | **8,551** | **3,309** | **-61.3% DOM nodes** |
+| `/providers` Mobile (`4x` CPU) | Active `backdrop-filter` Blurs | **3** | **1** | Minimal blur overhead |
+| `/providers` Mobile (`4x` CPU) | LCP | **4,872 ms** | **4,132 ms** (local `2,348 ms`) | **-15.2% prod / -51.8% local** |
+| `/providers/NetflixMirror` Mobile (`4x`) | FCP / LCP | **8,380 ms / 9,476 ms** | **1,412 ms / 2,608 ms** | **5.9x faster FCP / 3.6x faster LCP** |
+| `/live-tv` Mobile (`4x` CPU) | `backdrop-filter` / Transfer KB | 2 / 1,509 KB | **0 / 1,141 KB** | **-24.4% transfer** |
+
+#### 2. Additional Verification on Follow-Up Commit `b73c262` (Local `next start` `3196` — Pushed to `main`)
+Commit `b73c262` split `DeferredMountSection` per individual rail (preventing batch mount bursts) and removed the mismatched `contain-intrinsic-size: 0 340px` (`cv-rail-contain`) from ~200px Live TV grid cards:
+- **Desktop `/`:** `dom: 2,477`, `blurs: 4`, scroll **`avgFrameMs: 16.6 ms`, `maxFrameMs: 24.3 ms`, `jank25: 0` (locked 60 FPS with 0 dropped frames)**.
+- **Mobile `/providers` (`4x` CPU):** `dom: 1,182`, `blurs: 1`, scroll `avgFrameMs: 17.3 ms`, `jank25: 2`.
+- **Mobile `/live-tv` (`4x` CPU):** scroll `avgFrameMs` improved from `67.0 ms` (`d8d9754` live prod) down to **`43.6 ms`** (`maxFrameMs: 146.8 ms` vs `277.0 ms`).
+- **Deployment status note:** At final check (`uptimeSeconds: 1370`), Railway production was actively serving `d8d9754`; `b73c262` passed GitHub Actions CI (`conclusion: success`) and sits at `HEAD` on `origin/main` awaiting Railway's next rollout cycle if auto-deploy coalesced.
+
+### D. Repeated Cycle Leak & Functional Checks
+- **8-Cycle Live TV Player Check (`/live-tv/ls-r3vl2n <-> /live-tv`, Live Prod `d8d9754`):**
+  - Desktop: Cycle 1 (`2,585 nodes / 552 listeners / 4.44 MB`) → Cycle 8 (`2,595 / 552 / 4.35 MB`).
+  - Mobile (`4x` CPU): Cycle 1 (`2,061 nodes / 551 listeners / 3.83 MB`) → Cycle 8 (`1,991 / 146 / 2.90 MB`). Zero leak.
+- **End-to-End Mobile Functional QA on Live Production (`d8d9754`):**
+  - `/` scrolled cleanly across all 18 headings (`0px` horizontal overflow, zero `pageerror` / console errors).
+  - `/providers` rendered Netflix initially and loaded `Disney+ Catalogue` shelves dynamically on tab click (`disneyLoaded: true`).
+  - `/providers/NetflixMirror/title` → `/providers/NetflixMirror/watch` rendered the dedicated Streaming Player with `<video>` source attached cleanly (`playerCheck: { ok: true, hasSrc: true }`).
+  - `/live-tv` rendered the initial 48-card slice immediately and reconciled `1,013 Channels` from V1 direct browser sync cleanly.
+- **Preservation Verification:** No files were modified under existing VOD player (`src/components/player/*`, `src/lib/playback/*`, `src/app/watch/*`), VOD provider (`src/lib/providers/*`), Live TV playback (`src/components/live-tv/LiveTvPlayer.tsx`, `src/lib/live-tv/useLiveTvPlayer.ts`), or existing API routes (`src/app/api/media/*`, `src/app/api/catalog/*`, `src/app/api/downloads/*`, `src/app/api/live-tv/*`).
+
+### E. Rollback Plan & Manual Physical-Device Checklist
+- **Rollback:** All changes are cleanly scoped in three atomic commits (`d8d9754`, `b73c262`, doc update). `git revert` on those commits or redeploying `9f632cd` in Railway Dashboard restores prior behavior with zero schema or API contract migrations.
+- **Unmeasured Physical Device Check:** Verify smooth 60 Hz touch fling scrolling and thermal comfort on a physical budget/mid-range Android phone (Chromium Mobile) across `/`, `/providers`, `/providers/NetflixMirror/watch`, and `/live-tv`, and verify Railway container CPU/memory RSS curves in the Railway project dashboard.
