@@ -215,48 +215,41 @@ export default async function HomePage() {
         <HomeStreamingPartnersAsync />
       </Suspense>
 
-      {adminCollections.length > 0 && (
-        <DeferredMountSection fallbackHeightClass="min-h-[280px]">
-          <div className="space-y-9 sm:space-y-12">
-            {adminCollections.map((col) => (
-              <MovieRail
-                key={col.id}
-                title={col.title}
-                subtitle={col.description || "Curated selection"}
-                items={col.items.slice(0, 12).map((item) => ({
-                  id: `${item.providerKey}:${item.subjectId}`,
-                  provider: item.providerKey,
-                  providerId: item.subjectId,
-                  subjectId: item.subjectId,
-                  detailPath: item.detailPath ?? undefined,
-                  title: item.titleSnapshot,
-                  posterUrl: item.posterSnapshot ?? undefined,
-                  genres: [],
-                  mediaType: item.mediaType,
-                  hasResource: true,
-                }))}
-                seeAllLabel="More"
-              />
-            ))}
-          </div>
+      {adminCollections.map((col) => (
+        <DeferredMountSection key={col.id} fallbackHeightClass="min-h-[280px]">
+          <MovieRail
+            title={col.title}
+            subtitle={col.description || "Curated selection"}
+            items={col.items.slice(0, 12).map((item) => ({
+              id: `${item.providerKey}:${item.subjectId}`,
+              provider: item.providerKey,
+              providerId: item.subjectId,
+              subjectId: item.subjectId,
+              detailPath: item.detailPath ?? undefined,
+              title: item.titleSnapshot,
+              posterUrl: item.posterSnapshot ?? undefined,
+              genres: [],
+              mediaType: item.mediaType,
+              hasResource: true,
+            }))}
+            seeAllLabel="More"
+          />
         </DeferredMountSection>
-      )}
+      ))}
 
-      {curatedSections.length > 0 && (
-        <DeferredMountSection fallbackHeightClass="min-h-[320px]">
-          <div className="space-y-9 sm:space-y-12">
-            {curatedSections.map((section) => (
-              <MovieRail
-                key={section.id}
-                title={section.title}
-                items={section.items.slice(0, 12)}
-                seeAllHref={`/discover?section=${encodeURIComponent(section.title)}`}
-                seeAllLabel="More"
-              />
-            ))}
-          </div>
+      {curatedSections.map((section) => (
+        <DeferredMountSection
+          key={section.id}
+          fallbackHeightClass="min-h-[280px]"
+        >
+          <MovieRail
+            title={section.title}
+            items={section.items.slice(0, 12)}
+            seeAllHref={`/discover?section=${encodeURIComponent(section.title)}`}
+            seeAllLabel="More"
+          />
         </DeferredMountSection>
-      )}
+      ))}
 
       {/* Real Live TV & Live Sports Entry Banner */}
       <section

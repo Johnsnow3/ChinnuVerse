@@ -258,7 +258,7 @@ export function LiveTvCatalogClient({
         if (version === "v1") {
           const timer = window.setTimeout(() => {
             void reconcileDirectBrowserV1(Boolean(initialCatalogue.isPartial));
-          }, 120);
+          }, 550);
           return () => {
             window.clearTimeout(timer);
             browserSyncAbortRef.current?.abort();
@@ -772,7 +772,7 @@ export function LiveTvCatalogClient({
                 {visibleChannels.map((channel) => (
                   <div
                     key={channel.id}
-                    className="cv-rail-contain group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-colors hover:border-cinema-red/70 hover:bg-charcoal-elevated/90"
+                    className="group relative flex flex-col justify-between rounded-2xl border border-border bg-charcoal p-3.5 transition-colors hover:border-cinema-red/70 hover:bg-charcoal-elevated/90"
                   >
                     <Link
                       href={`/live-tv/${encodeURIComponent(channel.id)}${returnFilterQuery}`}

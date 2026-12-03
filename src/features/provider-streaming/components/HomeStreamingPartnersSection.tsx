@@ -99,44 +99,46 @@ export function HomeStreamingPartnersSection({
         ))}
       </div>
 
-      {/* Distinct Primary Shelf per Available Provider (deferred below-the-fold mount on mobile) */}
-      <DeferredMountSection fallbackHeightClass="min-h-[260px]">
-        <div className="space-y-7">
-          {providers.map((p) => {
-            if (p.firstShelf && p.firstShelf.items.length > 0) {
-              return (
+      {/* Distinct Primary Shelf per Available Provider (per-shelf deferred below-the-fold mount) */}
+      <div className="space-y-7">
+        {providers.map((p) => {
+          if (p.firstShelf && p.firstShelf.items.length > 0) {
+            return (
+              <DeferredMountSection
+                key={`${p.providerId}:${p.firstShelf.shelf.filter}`}
+                fallbackHeightClass="min-h-[240px]"
+              >
                 <StreamingShelfRow
-                  key={`${p.providerId}:${p.firstShelf.shelf.filter}`}
                   providerId={p.providerId}
                   title={`${p.firstShelf.shelf.title} · ${p.displayName}`}
                   filter={p.firstShelf.shelf.filter}
                   items={p.firstShelf.items.slice(0, 12)}
                   cardAspect={p.cardAspect}
                 />
-              );
-            }
-            if (p.error) {
-              return (
-                <div
-                  key={`${p.providerId}:err`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/70 p-4 text-xs text-muted"
+              </DeferredMountSection>
+            );
+          }
+          if (p.error) {
+            return (
+              <div
+                key={`${p.providerId}:err`}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-charcoal/70 p-4 text-xs text-muted"
+              >
+                <span>
+                  {p.displayName} shelf unavailable right now ({p.error})
+                </span>
+                <Link
+                  href={buildProviderHref(p.providerId)}
+                  className="font-medium text-[#E8C4CC] hover:underline shrink-0"
                 >
-                  <span>
-                    {p.displayName} shelf unavailable right now ({p.error})
-                  </span>
-                  <Link
-                    href={buildProviderHref(p.providerId)}
-                    className="font-medium text-[#E8C4CC] hover:underline shrink-0"
-                  >
-                    Open {p.displayName} →
-                  </Link>
-                </div>
-              );
-            }
-            return null;
-          })}
-        </div>
-      </DeferredMountSection>
+                  Open {p.displayName} →
+                </Link>
+              </div>
+            );
+          }
+          return null;
+        })}
+      </div>
     </section>
   );
 }
